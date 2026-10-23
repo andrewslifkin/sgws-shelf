@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout v1</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.45 system-ui, -apple-system, sans-serif; color:#1b1d22; background:#fff; }
+  header { height:60px; border-bottom:1px solid #e6e7ea; display:flex; align-items:center; padding:0 32px; font-weight:700; }
+  main { max-width:640px; margin:0 auto; padding:40px 24px; display:flex; flex-direction:column; gap:16px; }
+  h1 { margin:0; font-size:22px; }
+  .row { display:flex; justify-content:space-between; padding:14px 0; border-bottom:1px solid #eee; }
+  .total { display:flex; justify-content:space-between; font-weight:700; font-size:16px; padding-top:8px; }
+  button { height:44px; border:0; border-radius:8px; background:#1b1d22; color:#fff; font-weight:600; font-size:15px; }
+</style>
+</head>
+<body>
+<header>Northwind</header>
+<main>
+  <h1>Your order</h1>
+  <div class="row"><span>Sparkling water, 24 pack × 3</span><span>$54.00</span></div>
+  <div class="row"><span>Cold brew concentrate × 2</span><span>$71.60</span></div>
+  <div class="row"><span>Ginger beer, glass × 1</span><span>$28.40</span></div>
+  <div class="total"><span>Total</span><span>$154.00</span></div>
+  <button>Place order</button>
+</main>
+</body>
+</html>

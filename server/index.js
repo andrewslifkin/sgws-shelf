@@ -1,0 +1,365 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { loadConfig, getConfig, saveConfig } from './config.js';
+import { HOME, tildify, expandHome } from './paths.js';
+import { allItems, getItem, setStar, setThumb } from './db.js';
+import { readSidecar, sidecarFor, servedDir } from './scan.js';
+import { boot, rescan, rescanAll, startWatching, removeRoot, lastIndexed, onLibraryEvent } from './library.js';
+import { enqueue, captureStatus, onCaptureEvent, thumbFile, logFile, shutdownCapture } from './capture.js';
+import { sendFile, serveDir } from './serve.js';
+
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = path.join(REPO, 'dist');
+const EXAMPLES = path.join(REPO, 'examples');
+const cfg = loadConfig();
+const PORT = cfg.port;
+
+// ---------- live updates (server-sent events) ----------
+const clients = new Set();
+let pending = null;
+function broadcast(evt) {
+  // Coalesce bursts (a scan can touch hundreds of items) into one push.
+  pending = pending || new Set();
+  pending.add(evt.type);
+  if (pending.timer) return;
+  pending.timer = setTimeout(() => {
+    const types = [...pending];
+    pending = null;
+    const data = `data: ${JSON.stringify({ types })}\n\n`;
+    for (const res of clients) res.write(data);
+  }, 150);
+}
+onLibraryEvent(broadcast);
+onCaptureEvent(broadcast);
+
+// ---------- helpers ----------
+const safeTag = (tag) => String(tag).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+const itemUrl = (id, tag) => `http://${id}${tag ? '--' + safeTag(tag) : ''}.localhost:${PORT}/`;
+
+function present(item) {
+  const out = {
+    ...item,
+    displayPath: tildify(item.path),
+    root: tildify(item.root),
+    thumbUrl: item.thumb.status === 'done' || item.kind === 'images' ? `/api/thumbs/${item.id}?v=${item.thumb.at || item.mtime}` : null,
+  };
+  if (item.kind === 'proto') {
+    out.url = itemUrl(item.id);
+    out.versions = (item.versions || []).map((v, i) => ({
+      ...v,
+      dir: tildify(v.dir),
+      url: i === 0 ? itemUrl(item.id) : itemUrl(item.id, v.tag),
+    }));
+  }
+  if (item.kind === 'images') out.imageUrls = item.images.map((_, i) => `/api/media/${item.id}/${i}`);
+  if (item.kind === 'video') out.mediaUrl = `/api/media/${item.id}`;
+  return out;
+}
+
+function json(res, code, body) {
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (c) => {
+      raw += c;
+      if (raw.length > 1e6) req.destroy();
+    });
+    req.on('end', () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch {
+        resolve({});
+      }
+    });
+  });
+}
+
+function openThing(args) {
+  const cmd = process.platform === 'darwin' ? 'open' : 'xdg-open';
+  spawn(cmd, args, { detached: true, stdio: 'ignore' }).unref();
+}
+
+function pickFolder() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'darwin') return resolve({ error: 'Folder picker is macOS only. Type the path instead.' });
+    execFile(
+      'osascript',
+      ['-e', 'POSIX path of (choose folder with prompt "Choose a folder for Shelf to watch")'],
+      (err, stdout) => (err ? resolve({ cancelled: true }) : resolve({ path: stdout.trim().replace(/\/$/, '') }))
+    );
+  });
+}
+
+function writeSidecar(item, patch) {
+  const file = sidecarFor(item.kind, item.path);
+  const current = readSidecar(file);
+  const next = { ...current };
+  for (const key of ['title', 'project', 'author', 'notes', 'entry', 'version']) {
+    if (key in patch) {
+      const v = typeof patch[key] === 'string' ? patch[key].trim() : patch[key];
+      if (v === '' || v === null) delete next[key];
+      else next[key] = v;
+    }
+  }
+  if (Array.isArray(patch.tags)) {
+    const tags = [...new Set(patch.tags.map((t) => String(t).trim()).filter(Boolean))];
+    if (tags.length) next.tags = tags;
+    else delete next.tags;
+  }
+  fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n');
+}
+
+function status() {
+  return { capture: captureStatus(), lastIndexed: lastIndexed() };
+}
+
+function presentConfig() {
+  const c = getConfig();
+  const counts = {};
+  for (const it of allItems()) counts[it.root] = (counts[it.root] || 0) + 1;
+  return {
+    ...c,
+    home: tildify(HOME),
+    examples: fs.existsSync(EXAMPLES) ? EXAMPLES : null,
+    folders: c.folders.map((f) => ({ path: f, display: tildify(f), count: counts[f] || 0, exists: fs.existsSync(f) })),
+  };
+}
+
+// Only the Shelf UI may call the API. Blocks other web pages (and DNS
+// rebinding) from reaching it through your browser.
+function allowed(req) {
+  const host = (req.headers.host || '').toLowerCase();
+  if (host !== `localhost:${PORT}` && host !== `127.0.0.1:${PORT}`) return false;
+  if (req.method === 'GET' || req.method === 'HEAD') return true;
+  const origin = req.headers.origin;
+  const ok = [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, 'http://localhost:5173'];
+  if (origin && !ok.includes(origin)) return false;
+  return req.headers['x-shelf'] === '1';
+}
+
+// ---------- API ----------
+async function api(req, res, url) {
+  const parts = url.pathname.split('/').filter(Boolean).slice(1); // drop "api"
+  const [a, id, action] = parts;
+  const m = req.method;
+
+  if (m === 'GET' && a === 'events') {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    res.write('retry: 2000\n\n');
+    clients.add(res);
+    const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+    req.on('close', () => {
+      clearInterval(ping);
+      clients.delete(res);
+    });
+    return;
+  }
+
+  if (m === 'GET' && a === 'state') {
+    return json(res, 200, { items: allItems().map(present), config: presentConfig(), status: status() });
+  }
+  if (m === 'GET' && a === 'status') return json(res, 200, status());
+
+  if (a === 'items' && id) {
+    const item = getItem(id);
+    if (!item) return json(res, 404, { error: 'Item not found' });
+
+    if (m === 'GET' && !action) return json(res, 200, present(item));
+    if (m === 'GET' && action === 'log') {
+      const f = logFile(id);
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+      return res.end(fs.existsSync(f) ? fs.readFileSync(f) : 'No log yet.');
+    }
+    if (m === 'PATCH' && !action) {
+      const body = await readBody(req);
+      writeSidecar(item, body);
+      rescan(item.root);
+      return json(res, 200, present(getItem(id)));
+    }
+    if (m === 'POST' && action === 'star') {
+      const body = await readBody(req);
+      setStar(id, !!body.on);
+      broadcast({ type: 'items' });
+      return json(res, 200, { ok: true });
+    }
+    if (m === 'POST' && action === 'open') {
+      const body = await readBody(req);
+      if (item.kind === 'proto') {
+        const v = body.version && item.versions.findIndex((x) => x.tag === body.version);
+        openThing([v > 0 ? itemUrl(id, body.version) : itemUrl(id)]);
+      } else if (item.kind === 'images') {
+        const i = Math.max(0, Math.min(item.images.length - 1, Number(body.index) || 0));
+        openThing([path.join(item.path, item.images[i])]);
+      } else {
+        openThing([item.path]);
+      }
+      return json(res, 200, { ok: true });
+    }
+    if (m === 'POST' && action === 'reveal') {
+      const body = await readBody(req);
+      let target = item.path;
+      if (item.kind === 'images' && body.index != null) target = path.join(item.path, item.images[Number(body.index)] || '');
+      if (process.platform === 'darwin') openThing(['-R', target]);
+      else openThing([path.dirname(target)]);
+      return json(res, 200, { ok: true });
+    }
+    if (m === 'POST' && action === 'recapture') {
+      setThumb(id, 'queued');
+      enqueue([id]);
+      broadcast({ type: 'items' });
+      return json(res, 200, { ok: true });
+    }
+  }
+
+  if (a === 'config') {
+    if (m === 'GET') return json(res, 200, presentConfig());
+    if (m === 'PUT') {
+      const body = await readBody(req);
+      delete body.folders;
+      delete body.port;
+      const before = JSON.stringify({ ignore: getConfig().ignore, versions: getConfig().versions, build: getConfig().build.outDirs });
+      saveConfig(body);
+      const after = JSON.stringify({ ignore: getConfig().ignore, versions: getConfig().versions, build: getConfig().build.outDirs });
+      if (before !== after) {
+        rescanAll();
+        startWatching();
+      }
+      return json(res, 200, presentConfig());
+    }
+  }
+
+  if (a === 'folders') {
+    if (m === 'POST' && id === 'pick') return json(res, 200, await pickFolder());
+    if (m === 'POST' && !id) {
+      const body = await readBody(req);
+      const dir = path.resolve(expandHome(String(body.path || '').trim()));
+      if (!body.path || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+        return json(res, 400, { error: 'That folder doesn’t exist.' });
+      }
+      if (getConfig().folders.includes(dir)) return json(res, 200, presentConfig());
+      saveConfig({ folders: [...getConfig().folders, dir] });
+      rescan(dir);
+      startWatching();
+      return json(res, 200, presentConfig());
+    }
+    if (m === 'DELETE' && !id) {
+      const body = await readBody(req);
+      const dir = path.resolve(expandHome(String(body.path || '')));
+      saveConfig({ folders: getConfig().folders.filter((f) => f !== dir) });
+      removeRoot(dir);
+      startWatching();
+      return json(res, 200, presentConfig());
+    }
+  }
+
+  if (m === 'POST' && a === 'reindex') {
+    for (const it of allItems()) setThumb(it.id, 'queued');
+    rescanAll();
+    enqueue(allItems().map((it) => it.id));
+    return json(res, 200, { ok: true });
+  }
+
+  if (m === 'GET' && a === 'thumbs' && id) {
+    const item = getItem(id);
+    if (!item) return json(res, 404, { error: 'Item not found' });
+    if (item.kind === 'images') return sendFile(req, res, path.join(item.path, item.images[0]));
+    return sendFile(req, res, thumbFile(id), { 'cache-control': 'max-age=31536000, immutable' });
+  }
+
+  if (m === 'GET' && a === 'frame' && id) {
+    // Used by the capture worker to grab a video frame.
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    return res.end(`<!doctype html><body style="margin:0;background:#EFEFEC;display:flex;align-items:center;justify-content:center;height:100vh">
+<video id="v" muted playsinline preload="auto" src="/api/media/${id}" style="max-width:100%;max-height:100%"></video></body>`);
+  }
+
+  if (m === 'GET' && a === 'media' && id) {
+    const item = getItem(id);
+    if (!item) return json(res, 404, { error: 'Item not found' });
+    if (item.kind === 'video') return sendFile(req, res, item.path);
+    if (item.kind === 'images') {
+      const name = item.images[Number(action) || 0];
+      if (!name) return json(res, 404, { error: 'Image not found' });
+      return sendFile(req, res, path.join(item.path, name));
+    }
+  }
+
+  return json(res, 404, { error: 'Not found' });
+}
+
+// ---------- prototypes, each on its own origin ----------
+// http://<id>.localhost:4100/ serves one prototype at "/", so absolute asset
+// paths from Vite and friends work, and storage stays per prototype.
+const PROTO_HOST = /^([a-f0-9]{10})(?:--([a-z0-9-]+))?\.localhost(?::\d+)?$/i;
+
+function servePrototype(req, res, id, tag) {
+  const item = getItem(id);
+  if (!item || item.kind !== 'proto') {
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    return res.end('No prototype with that id.');
+  }
+  const version = tag ? (item.versions || []).find((v) => safeTag(v.tag) === tag) : null;
+  const served = servedDir(item, getConfig(), version ? version.tag : undefined);
+  if (!served.dir) {
+    res.writeHead(503, { 'content-type': 'text/plain' });
+    return res.end('This prototype hasn’t been built yet.');
+  }
+  serveDir(req, res, served.dir, served.entry, { spaFallback: true });
+}
+
+// ---------- server ----------
+async function handle(req, res) {
+  try {
+    const host = (req.headers.host || '').toLowerCase();
+    const proto = PROTO_HOST.exec(host);
+    if (proto) return servePrototype(req, res, proto[1], proto[2]);
+
+    const url = new URL(req.url, `http://localhost:${PORT}`);
+    if (url.pathname.startsWith('/api/')) {
+      if (!allowed(req)) return json(res, 403, { error: 'Forbidden' });
+      return await api(req, res, url);
+    }
+    if (!fs.existsSync(path.join(DIST, 'index.html'))) {
+      res.writeHead(500, { 'content-type': 'text/plain' });
+      return res.end('UI not built. Run: npm run build');
+    }
+    return serveDir(req, res, DIST, 'index.html', { spaFallback: true });
+  } catch (err) {
+    console.error('[shelf]', err);
+    if (!res.headersSent) json(res, 500, { error: String(err.message || err) });
+    else res.end();
+  }
+}
+
+const servers = [];
+function listen(host) {
+  const server = http.createServer(handle);
+  server.on('error', (err) => {
+    if (host === '::1') return; // IPv6 loopback missing is fine
+    console.error(`[shelf] could not listen on ${host}:${PORT}:`, err.message);
+    process.exit(1);
+  });
+  server.listen(PORT, host);
+  servers.push(server);
+}
+// Loopback only: nothing on your network can reach Shelf.
+listen('127.0.0.1');
+listen('::1');
+
+console.log(`[shelf] http://localhost:${PORT}`);
+console.log(`[shelf] data in ${tildify(HOME)}`);
+boot();
+
+async function shutdown() {
+  await shutdownCapture();
+  process.exit(0);
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

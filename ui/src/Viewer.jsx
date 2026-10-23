@@ -1,0 +1,515 @@
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, External, Copy, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
+import { api, go, stamp, bytes, clock, initials, copyText, copyImageOf, useToast, isTyping, KIND_LABEL } from './lib.js';
+
+const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
+const SEG_OFF = 'bg-transparent text-ink-3 hover:text-ink';
+const mono = 'font-mono';
+
+function Segmented({ label, options, value, onChange }) {
+  return (
+    <div role="group" aria-label={label} className="flex p-0.5 gap-0.5 border border-line-2/80 rounded-lg bg-ground">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          onClick={() => onChange(o.value)}
+          aria-pressed={value === o.value}
+          className={`h-7 px-2.5 rounded-md text-[12.5px] font-medium flex items-center gap-1.5 ${value === o.value ? SEG_ON : SEG_OFF}`}
+        >
+          {o.label}
+          {o.hint && <span className={`${mono} text-[11px] font-normal text-muted`}>{o.hint}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---------- stages ----------
+const VIEWPORTS = [
+  { value: 'desktop', label: 'Desktop', hint: '100%', width: '100%' },
+  { value: 'tablet', label: 'Tablet', hint: '834', width: '834px' },
+  { value: 'phone', label: 'Phone', hint: '390', width: '390px' },
+];
+
+function ProtoStage({ item, viewport, version }) {
+  const [key, setKey] = useState(0);
+  const v = (item.versions || []).find((x) => x.tag === version);
+  const url = v ? v.url : item.url;
+  const width = VIEWPORTS.find((x) => x.value === viewport).width;
+  const notBuilt = item.build && item.thumb.status !== 'done' && !item.thumbUrl;
+  return (
+    <section aria-label="Preview" className="stage-dots flex-[999_1_560px] min-w-0 box-border px-8 pt-5 pb-8 flex flex-col items-center gap-3">
+      <div className="max-w-full flex items-center gap-2 text-ink-3" style={{ width }}>
+        <span className="w-1.5 h-1.5 rounded-full bg-focus flex-none" />
+        <span className={`${mono} text-[11.5px] truncate`}>{url.replace(/^http:\/\//, '')}</span>
+        <div className="flex-1" />
+        <button onClick={() => setKey((k) => k + 1)} aria-label="Reload preview" className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-black/5">
+          <Reload size={14} />
+        </button>
+      </div>
+      <div className="max-w-full flex-1 min-h-[600px] bg-white rounded-[10px] shadow-[0_0_0_1px_rgba(23,23,26,0.07),0_12px_40px_rgba(23,23,26,0.10)] overflow-hidden relative" style={{ width }}>
+        {notBuilt && item.thumb.status === 'failed' ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center p-8 text-ink-3">
+            <Alert size={18} />
+            <div className="font-medium text-ink">Not built yet</div>
+            <div className="max-w-[360px]">{item.thumb.error}</div>
+          </div>
+        ) : (
+          <iframe key={key + url} src={url} title={item.title} className="absolute inset-0 w-full h-full border-0" />
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ImagesStage({ item, index, onIndex, zoom, mediaRef }) {
+  const name = item.images[index];
+  return (
+    <section aria-label="Image" className="stage-dots flex-[999_1_560px] min-w-0 box-border px-8 pt-5 pb-6 flex flex-col items-center gap-3">
+      <div className="w-full max-w-[1100px] flex items-center gap-2.5 text-ink-3">
+        <span className={`${mono} text-[11.5px] text-ink`}>{name}</span>
+        <span className={`${mono} text-[11.5px]`}>
+          {index + 1} / {item.images.length}
+        </span>
+        <div className="flex-1" />
+        <span className={`${mono} text-[11.5px]`}>← → images</span>
+      </div>
+      <div className={`w-full max-w-[1100px] flex-1 min-h-[520px] rounded-[10px] bg-white/60 shadow-[0_0_0_1px_rgba(23,23,26,0.07)] relative ${zoom === 'full' ? 'overflow-auto' : 'overflow-hidden'}`}>
+        <img
+          ref={mediaRef}
+          src={item.imageUrls[index]}
+          alt={name}
+          className={zoom === 'full' ? 'block max-w-none m-auto' : 'absolute inset-0 w-full h-full object-contain p-4 box-border'}
+        />
+      </div>
+      {item.images.length > 1 && (
+        <div className="w-full max-w-[1100px] overflow-x-auto">
+          <div role="listbox" aria-label="Images" className="flex gap-2.5 px-0.5 py-1">
+            {item.images.map((n, i) => (
+              <button key={n} role="option" aria-selected={i === index} onClick={() => onIndex(i)} className="flex-none w-32 p-0 border-0 bg-transparent flex flex-col gap-1.5 text-left">
+                <span
+                  className="block w-32 h-20 rounded-md overflow-hidden bg-white"
+                  style={{ boxShadow: i === index ? '0 0 0 2px #17171A' : 'inset 0 0 0 1px rgba(23,23,26,0.08)' }}
+                >
+                  <img src={item.imageUrls[i]} alt="" loading="lazy" className="w-full h-full object-cover object-top" />
+                </span>
+                <span className={`${mono} text-[11px] truncate ${i === index ? 'text-ink' : 'text-muted'}`}>{n}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const SPEEDS = [0.5, 1, 1.5, 2];
+
+function VideoStage({ item, mediaRef }) {
+  const [playing, setPlaying] = useState(false);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(item.meta?.duration || 0);
+  const [speed, setSpeed] = useState(1);
+  const [loop, setLoop] = useState(true);
+  const v = () => mediaRef.current;
+
+  useEffect(() => {
+    const el = v();
+    if (el) {
+      el.playbackRate = speed;
+      el.loop = loop;
+    }
+  }, [speed, loop]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (isTyping(e) || e.metaKey || e.ctrlKey) return;
+      if (e.key === ' ') {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const toggle = () => {
+    const el = v();
+    if (!el) return;
+    if (el.paused) el.play();
+    else el.pause();
+  };
+
+  const portrait = item.meta?.height > item.meta?.width;
+  return (
+    <section aria-label="Video" className="stage-dots flex-[999_1_560px] min-w-0 box-border px-8 py-6 flex flex-col items-center gap-4">
+      <div className={`relative rounded-[14px] overflow-hidden bg-[#111] shadow-[0_0_0_1px_rgba(23,23,26,0.07),0_16px_48px_rgba(23,23,26,0.14)] flex items-center justify-center ${portrait ? 'h-[680px] max-h-[70vh] aspect-[9/19.5]' : 'w-full max-w-[1100px] aspect-video'}`}>
+        <video
+          ref={mediaRef}
+          src={item.mediaUrl}
+          className="w-full h-full object-contain"
+          playsInline
+          preload="metadata"
+          onClick={toggle}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setDur(e.currentTarget.duration)}
+          onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDur(e.currentTarget.duration)}
+        />
+        {!playing && (
+          <button onClick={toggle} aria-label="Play" className="absolute inset-0 flex items-center justify-center bg-black/10">
+            <span className="w-14 h-14 rounded-full bg-[rgba(23,23,26,0.78)] text-white flex items-center justify-center">
+              <Play size={18} />
+            </span>
+          </button>
+        )}
+      </div>
+      <div className="w-[560px] max-w-full box-border px-2.5 py-2 rounded-[10px] bg-white shadow-[0_0_0_1px_rgba(23,23,26,0.07)] flex items-center gap-2.5">
+        <button onClick={toggle} aria-label={playing ? 'Pause' : 'Play'} className="w-8 h-8 rounded-[7px] bg-ink text-white flex items-center justify-center flex-none">
+          {playing ? <Pause /> : <Play />}
+        </button>
+        <span className={`${mono} text-[11.5px] w-9 text-right`}>{clock(t)}</span>
+        <input
+          type="range"
+          min="0"
+          max={dur || 0}
+          step="0.05"
+          value={Math.min(t, dur || 0)}
+          onChange={(e) => {
+            const el = v();
+            if (el) el.currentTime = Number(e.target.value);
+            setT(Number(e.target.value));
+          }}
+          aria-label="Seek"
+          className="flex-1 min-w-0 m-0"
+        />
+        <span className={`${mono} text-[11.5px] text-muted w-9`}>{clock(dur)}</span>
+        <button onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} aria-label="Playback speed" className={`h-8 min-w-11 px-2 border border-line-2/80 rounded-[7px] bg-white ${mono} text-[11.5px]`}>
+          {speed}×
+        </button>
+        <button onClick={() => setLoop(!loop)} aria-label="Loop" aria-pressed={loop} className={`w-8 h-8 rounded-[7px] border flex items-center justify-center ${loop ? 'bg-ink border-ink text-white' : 'bg-white border-line-2/80 text-ink'}`}>
+          <Loop size={14} />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// ---------- details panel ----------
+function Field({ value, onSave, placeholder, className = '', label }) {
+  const [v, setV] = useState(value || '');
+  useEffect(() => setV(value || ''), [value]);
+  const commit = () => {
+    if ((v || '') !== (value || '')) onSave(v);
+  };
+  return (
+    <input
+      aria-label={label}
+      value={v}
+      placeholder={placeholder}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') {
+          setV(value || '');
+          e.currentTarget.blur();
+        }
+      }}
+      className={`min-w-0 w-full bg-transparent border border-transparent rounded-md -mx-1.5 px-1.5 hover:border-line focus:border-line-2 focus:bg-white outline-none ${className}`}
+    />
+  );
+}
+
+function Tags({ tags, onSave }) {
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState('');
+  const add = () => {
+    const t = draft.trim();
+    if (t && !tags.includes(t)) onSave([...tags, t]);
+    setDraft('');
+    setAdding(false);
+  };
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {tags.map((t) => (
+        <span key={t} className="h-[26px] pl-2.5 pr-1 rounded-full bg-[#F4F3F0] flex items-center gap-1 text-[12px]">
+          {t}
+          <button onClick={() => onSave(tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="w-5 h-5 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-hover">
+            <X size={10} />
+          </button>
+        </span>
+      ))}
+      {adding ? (
+        <input
+          autoFocus
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={add}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') add();
+            if (e.key === 'Escape') {
+              setDraft('');
+              setAdding(false);
+            }
+          }}
+          aria-label="New tag"
+          className="h-[26px] w-28 px-2.5 rounded-full border border-line-2 text-[12px] outline-none"
+        />
+      ) : (
+        <button onClick={() => setAdding(true)} className="h-[26px] px-2.5 border border-dashed border-[#CFCEC9] rounded-full bg-transparent text-ink-3 text-[12px]">
+          Add tag
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Notes({ value, onSave }) {
+  const [v, setV] = useState(value || '');
+  useEffect(() => setV(value || ''), [value]);
+  return (
+    <textarea
+      id="notes"
+      rows={4}
+      value={v}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => v !== (value || '') && onSave(v)}
+      placeholder="What changed, what to test, open questions"
+      className="resize-y box-border w-full px-3 py-2.5 border border-line-2/80 rounded-lg bg-panel text-[13px] leading-[1.45] text-ink outline-none focus:border-line-2 focus:bg-white"
+    />
+  );
+}
+
+function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
+  const save = (patch) => api.updateItem(item.id, patch).then(() => toast('Saved to shelf.json'), (e) => toast(e.message));
+  const typeLine =
+    item.kind === 'proto'
+      ? item.build
+        ? 'Prototype, built'
+        : 'HTML prototype'
+      : item.kind === 'images'
+        ? `Image set · ${item.images.length} ${item.images[0].split('.').pop().toUpperCase()}`
+        : `Video · ${item.ext}`;
+  const sizeLine = item.kind === 'video' && item.meta?.width ? `${item.meta.width}×${item.meta.height} · ${bytes(item.size)}` : `${bytes(item.size)}${item.files > 1 ? ` · ${item.files} files` : ''}`;
+
+  return (
+    <aside className="flex-[1_1_320px] max-w-full lg:max-w-[360px] box-border p-5 border-l border-line bg-white flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <div className="flex items-start gap-2">
+          <Field label="Title" value={item.title} onSave={(title) => save({ title })} className="text-[17px] font-semibold tracking-[-0.01em] h-8" />
+          <button
+            onClick={() => api.star(item.id, !item.starred)}
+            aria-label={item.starred ? 'Unstar' : 'Star'}
+            aria-pressed={item.starred}
+            className={`w-8 h-8 -mr-1.5 rounded-md flex items-center justify-center flex-none hover:bg-hover/60 ${item.starred ? 'text-ink' : 'text-faint'}`}
+          >
+            <Star size={16} filled={item.starred} />
+          </button>
+        </div>
+        <div className="text-muted">{[item.project, KIND_LABEL[item.kind]].filter(Boolean).join(' · ')}</div>
+      </div>
+
+      <div className="flex gap-2">
+        <button onClick={onPrimary} className="flex-1 h-9 rounded-lg bg-ink text-white font-medium flex items-center justify-center gap-2 hover:bg-black">
+          {primaryLabel}
+          {item.kind === 'proto' && <External size={13} />}
+        </button>
+        <button onClick={() => api.reveal(item.id)} className="h-9 px-3 border border-line-2 rounded-lg bg-white font-medium hover:bg-panel">
+          Reveal
+        </button>
+        <button
+          onClick={() => copyText(item.path).then((ok) => toast(ok ? 'Path copied' : 'Couldn’t copy'))}
+          aria-label="Copy path"
+          className="w-9 h-9 border border-line-2 rounded-lg bg-white flex items-center justify-center hover:bg-panel"
+        >
+          <Copy size={14} />
+        </button>
+      </div>
+
+      <dl className="m-0 grid grid-cols-[84px_minmax(0,1fr)] gap-y-2.5 gap-x-3 items-baseline">
+        <dt className="text-muted">Type</dt>
+        <dd className="m-0">{typeLine}</dd>
+        {item.kind === 'proto' && (
+          <>
+            <dt className="text-muted">Entry</dt>
+            <dd className={`m-0 ${mono} text-[12px]`}>{item.build ? 'npm run build' : item.entry}</dd>
+          </>
+        )}
+        <dt className="text-muted">Path</dt>
+        <dd className={`m-0 ${mono} text-[12px] break-all`}>{item.displayPath}</dd>
+        <dt className="text-muted">Modified</dt>
+        <dd className="m-0">{stamp(item.mtime)}</dd>
+        <dt className="text-muted">Size</dt>
+        <dd className="m-0">{sizeLine}</dd>
+        <dt className="text-muted">Project</dt>
+        <dd className="m-0">
+          <Field label="Project" value={item.project} placeholder="Add project" onSave={(project) => save({ project })} className="h-6" />
+        </dd>
+        <dt className="text-muted">Author</dt>
+        <dd className="m-0 flex items-center gap-1.5">
+          {item.author && <span className="w-[18px] h-[18px] rounded-full bg-hover text-ink-2 text-[9px] font-semibold flex items-center justify-center flex-none">{initials(item.author)}</span>}
+          <Field label="Author" value={item.author} placeholder="Add author" onSave={(author) => save({ author })} className="h-6" />
+        </dd>
+      </dl>
+
+      {item.kind !== 'images' && (
+        <div className="flex items-center gap-2 text-[12px] text-muted">
+          {item.thumb.status === 'capturing' || item.thumb.status === 'queued' ? (
+            <>
+              <Spinner size={11} />
+              <span className="flex-1">Capturing thumbnail</span>
+            </>
+          ) : item.thumb.status === 'failed' ? (
+            <span className="flex-1 text-warn-ink">Thumbnail failed: {item.thumb.error}</span>
+          ) : (
+            <span className="flex-1">Thumbnail captured {item.thumb.at ? stamp(item.thumb.at).toLowerCase() : ''}</span>
+          )}
+          {item.build && (
+            <a href={`/api/items/${item.id}/log`} target="_blank" rel="noreferrer" className="text-ink-2 underline underline-offset-2">
+              Build log
+            </a>
+          )}
+          <button onClick={() => api.recapture(item.id)} className="text-ink-2 underline underline-offset-2">
+            Re-capture
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2.5">
+        <div className="text-[12px] text-muted">Tags</div>
+        <Tags tags={item.tags} onSave={(tags) => save({ tags })} />
+      </div>
+
+      {item.kind === 'proto' && item.versions.length > 1 && (
+        <div className="flex flex-col gap-1.5">
+          <div className="text-[12px] text-muted pb-1">Versions</div>
+          {item.versions.map((v) => (
+            <button
+              key={v.tag}
+              onClick={() => onVersion(v.tag)}
+              aria-pressed={version === v.tag}
+              className={`h-10 px-2.5 rounded-[7px] flex items-center gap-2.5 text-left ${version === v.tag ? 'bg-subtle' : 'hover:bg-panel'}`}
+            >
+              <span className={`${mono} text-[12px] font-medium min-w-[22px]`}>{v.tag}</span>
+              <span className="flex-1 text-ink-2 truncate">{v.note}</span>
+              <span className="text-muted text-[12px] whitespace-nowrap">{stamp(v.mtime).split(',')[0]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2">
+        <label htmlFor="notes" className="text-[12px] text-muted">
+          Notes
+        </label>
+        <Notes value={item.notes} onSave={(notes) => save({ notes })} />
+      </div>
+
+      <div className="mt-auto text-[11.5px] text-muted leading-relaxed">
+        Details save to <span className={mono}>{item.kind === 'video' ? item.displayPath.split('/').pop() + '.shelf.json' : 'shelf.json'}</span> next to the item, so they travel with it.
+      </div>
+    </aside>
+  );
+}
+
+// ---------- shell ----------
+export default function Viewer({ item, order }) {
+  const [viewport, setViewport] = useState('desktop');
+  const [version, setVersion] = useState(item.versions?.[0]?.tag);
+  const [index, setIndex] = useState(0);
+  const [zoom, setZoom] = useState('fit');
+  const [msg, toast] = useToast();
+  const mediaRef = useRef(null);
+
+  useEffect(() => {
+    setVersion(item.versions?.[0]?.tag);
+    setIndex(0);
+  }, [item.id]);
+
+  const pos = order.indexOf(item.id);
+  const prev = pos > 0 ? order[pos - 1] : null;
+  const next = pos >= 0 && pos < order.length - 1 ? order[pos + 1] : null;
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape') go('/');
+      else if ((e.key === 'j' || e.key === 'J') && next) go(`/item/${next}`);
+      else if ((e.key === 'k' || e.key === 'K') && prev) go(`/item/${prev}`);
+      else if (item.kind === 'images' && e.key === 'ArrowRight') setIndex((i) => Math.min(item.images.length - 1, i + 1));
+      else if (item.kind === 'images' && e.key === 'ArrowLeft') setIndex((i) => Math.max(0, i - 1));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [item, next, prev]);
+
+  const primary =
+    item.kind === 'proto'
+      ? { label: 'Open in browser', run: () => api.open(item.id, { version }) }
+      : item.kind === 'images'
+        ? { label: 'Copy image', run: () => copyImageOf(mediaRef.current).then((ok) => toast(ok ? 'Image copied' : 'Couldn’t copy image')) }
+        : { label: 'Copy current frame', run: () => copyImageOf(mediaRef.current).then((ok) => toast(ok ? 'Frame copied' : 'Couldn’t copy frame')) };
+
+  return (
+    <div className="min-h-screen bg-ground flex flex-col">
+      <header className="min-h-14 box-border px-5 py-2.5 border-b border-line bg-white flex flex-wrap items-center gap-3">
+        <a href="#/" className="h-8 pl-1.5 pr-2.5 rounded-md flex items-center gap-1.5 no-underline text-ink-2 hover:bg-ground">
+          <ChevronLeft />
+          All items
+        </a>
+        <span className="w-px h-5 bg-line" />
+        <div className="flex items-center gap-2 min-w-0">
+          {item.project && <span className="text-muted whitespace-nowrap">{item.project}</span>}
+          {item.project && (
+            <span className="text-[#A9A8A3]" aria-hidden="true">
+              /
+            </span>
+          )}
+          <span className="font-medium truncate">{item.title}</span>
+        </div>
+        <div className="flex-1" />
+        {item.kind === 'proto' && <Segmented label="Viewport" options={VIEWPORTS} value={viewport} onChange={setViewport} />}
+        {item.kind === 'images' && (
+          <Segmented
+            label="Zoom"
+            options={[
+              { value: 'fit', label: 'Fit' },
+              { value: 'full', label: '100%' },
+            ]}
+            value={zoom}
+            onChange={setZoom}
+          />
+        )}
+        <div className="flex-1" />
+        <div className="flex items-center gap-1">
+          {pos >= 0 && (
+            <span className={`${mono} text-[11.5px] text-muted pr-1.5`}>
+              {pos + 1} / {order.length}
+            </span>
+          )}
+          <button onClick={() => prev && go(`/item/${prev}`)} disabled={!prev} aria-label="Previous item (K)" className="w-8 h-8 border border-line-2/80 rounded-[7px] bg-white flex items-center justify-center text-ink disabled:text-[#C9C8C3]">
+            <ChevronLeft size={14} />
+          </button>
+          <button onClick={() => next && go(`/item/${next}`)} disabled={!next} aria-label="Next item (J)" className="w-8 h-8 border border-line-2/80 rounded-[7px] bg-white flex items-center justify-center text-ink disabled:text-[#C9C8C3]">
+            <ChevronRight size={14} />
+          </button>
+        </div>
+      </header>
+
+      <div className="flex-1 flex flex-wrap">
+        {item.kind === 'proto' && <ProtoStage item={item} viewport={viewport} version={version} />}
+        {item.kind === 'images' && <ImagesStage item={item} index={index} onIndex={setIndex} zoom={zoom} mediaRef={mediaRef} />}
+        {item.kind === 'video' && <VideoStage key={item.id} item={item} mediaRef={mediaRef} />}
+        <Panel item={item} version={version} onVersion={setVersion} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />
+      </div>
+
+      {msg && (
+        <div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 px-3.5 py-2 rounded-lg bg-ink text-white text-[12.5px] shadow-lg">
+          {msg}
+        </div>
+      )}
+    </div>
+  );
+}

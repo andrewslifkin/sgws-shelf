@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+/* Fonts ship with the app. No requests leave your machine. */
+@font-face {
+  font-family: 'Geist';
+  src: url('../fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --color-ink: #17171a;
+  --color-ink-2: #3f3e3a;
+  --color-ink-3: #55544f;
+  --color-muted: #6b6a65;
+  --color-faint: #8e8d88;
+  --color-line: #e6e5e1;
+  --color-line-2: #dcdbd6;
+  --color-line-3: #efeeea;
+  --color-ground: #f6f6f4;
+  --color-panel: #fbfbfa;
+  --color-hover: #e9e8e4;
+  --color-subtle: #f1f0ed;
+  --color-stage: #efefec;
+  --color-focus: #2c55d4;
+  --color-warn-bg: #fbf3ee;
+  --color-warn-line: #f0dccd;
+  --color-warn-ink: #8a3b12;
+  --color-warn-text: #5e3a26;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+input::placeholder, textarea::placeholder { color: #7a7974; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+input[type='range'] { accent-color: var(--color-ink); }
+
+.stage-dots {
+  background-color: var(--color-stage);
+  background-image: radial-gradient(#dad9d4 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+@keyframes shelf-spin { to { transform: rotate(360deg); } }
+@keyframes shelf-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.spin { animation: shelf-spin 0.9s linear infinite; }
+.sweep { animation: shelf-sweep 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .spin, .sweep { animation: none; }
+}

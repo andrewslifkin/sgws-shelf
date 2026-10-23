@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout v2</title>
+<style>
+  :root { --ink:#1b1d22; --muted:#666a73; --line:#e6e7ea; --bg:#f6f7f8; --accent:#3a5bd9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.45 system-ui, -apple-system, sans-serif; color:var(--ink); background:var(--bg); }
+  header { height:60px; background:#fff; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:24px; padding:0 32px; }
+  .logo { font-weight:700; letter-spacing:-.02em; }
+  .search { flex:1; max-width:420px; height:36px; border-radius:8px; background:var(--bg); border:1px solid var(--line); padding:0 12px; color:var(--muted); display:flex; align-items:center; }
+  main { max-width:1180px; margin:0 auto; padding:32px; display:flex; gap:32px; flex-wrap:wrap; }
+  .list { flex:999 1 520px; display:flex; flex-direction:column; gap:12px; }
+  h1 { margin:0 0 8px; font-size:22px; letter-spacing:-.01em; }
+  .row { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; display:flex; align-items:center; gap:16px; }
+  .img { width:52px; height:52px; border-radius:8px; background:linear-gradient(135deg,#dfe5f5,#c9d3ef); flex:none; }
+  .name { font-weight:600; } .meta { color:var(--muted); font-size:13px; }
+  .grow { flex:1; }
+  .step { display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .step button { width:34px; height:34px; border:0; background:#fff; font-size:16px; cursor:pointer; }
+  .step span { width:44px; display:flex; align-items:center; justify-content:center; border-left:1px solid var(--line); border-right:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  .price { width:80px; text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+  aside { flex:1 1 300px; align-self:flex-start; background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px; display:flex; flex-direction:column; gap:12px; }
+  .line { display:flex; justify-content:space-between; color:var(--muted); } .total { display:flex; justify-content:space-between; font-weight:700; font-size:16px; border-top:1px solid var(--line); padding-top:12px; }
+  @media (max-width: 600px) {
+    header { padding:0 16px; } main { padding:20px 16px; }
+    .row { flex-wrap:wrap; } .row .grow { flex:1 1 140px; } .price { width:auto; margin-left:auto; }
+  }
+  .cta { height:44px; border:0; border-radius:10px; background:var(--accent); color:#fff; font-weight:600; font-size:15px; cursor:pointer; }
+</style>
+</head>
+<body>
+<header><span class="logo">Northwind</span><div class="search">Search products</div></header>
+<main>
+  <section class="list">
+    <h1>Your order</h1>
+    <div class="row"><div class="img"></div><div class="grow"><div class="name">Sparkling water, 24 pack</div><div class="meta">SKU 10422 · Case</div></div><div class="step"><button aria-label="Decrease">−</button><span>3</span><button aria-label="Increase">+</button></div><div class="price">$54.00</div></div>
+    <div class="row"><div class="img"></div><div class="grow"><div class="name">Cold brew concentrate</div><div class="meta">SKU 20918 · 6 × 1L</div></div><div class="step"><button aria-label="Decrease">−</button><span>2</span><button aria-label="Increase">+</button></div><div class="price">$71.60</div></div>
+    <div class="row"><div class="img"></div><div class="grow"><div class="name">Ginger beer, glass</div><div class="meta">SKU 33107 · Case</div></div><div class="step"><button aria-label="Decrease">−</button><span>1</span><button aria-label="Increase">+</button></div><div class="price">$28.40</div></div>
+    <div class="row"><div class="img"></div><div class="grow"><div class="name">Oat milk, barista</div><div class="meta">SKU 40556 · 12 × 1L</div></div><div class="step"><button aria-label="Decrease">−</button><span>4</span><button aria-label="Increase">+</button></div><div class="price">$96.00</div></div>
+  </section>
+  <aside>
+    <strong>Summary</strong>
+    <div class="line"><span>Subtotal</span><span>$250.00</span></div>
+    <div class="line"><span>Delivery</span><span>Tue, Oct 27</span></div>
+    <div class="line"><span>Tax</span><span>$17.50</span></div>
+    <div class="total"><span>Total</span><span>$267.50</span></div>
+    <button class="cta">Place order</button>
+  </aside>
+</main>
+<script>
+  document.querySelectorAll('.step').forEach((s) => {
+    const n = s.querySelector('span');
+    const [dec, inc] = s.querySelectorAll('button');
+    dec.onclick = () => (n.textContent = Math.max(0, +n.textContent - 1));
+    inc.onclick = () => (n.textContent = +n.textContent + 1);
+  });
+</script>
+</body>
+</html>

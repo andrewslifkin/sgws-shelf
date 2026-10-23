@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analytics dashboard</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.45 system-ui, -apple-system, sans-serif; color:#e9ebef; background:#121418; display:flex; min-height:100vh; }
+  nav { width:220px; padding:20px 14px; border-right:1px solid #23262d; display:flex; flex-direction:column; gap:4px; }
+  nav b { padding:0 10px 16px; }
+  nav a { padding:8px 10px; border-radius:8px; color:#a3a8b3; text-decoration:none; }
+  nav a.on { background:#1f2229; color:#fff; }
+  main { flex:1; padding:28px 32px; display:flex; flex-direction:column; gap:20px; min-width:0; }
+  h1 { margin:0; font-size:20px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; }
+  .kpi { background:#1a1d23; border:1px solid #23262d; border-radius:12px; padding:16px; }
+  .kpi span { color:#8f95a1; font-size:12px; } .kpi strong { display:block; font-size:24px; margin-top:6px; font-variant-numeric:tabular-nums; }
+  .chart { background:#1a1d23; border:1px solid #23262d; border-radius:12px; padding:20px; height:320px; display:flex; align-items:flex-end; gap:10px; }
+  .bar { flex:1; border-radius:4px 4px 0 0; background:#2e3440; }
+  .bar.hi { background:#5b8def; }
+</style>
+</head>
+<body>
+<nav><b>Northwind</b><a class="on" href="#">Overview</a><a href="#">Orders</a><a href="#">Accounts</a><a href="#">Reports</a></nav>
+<main>
+  <h1>Overview</h1>
+  <div class="kpis">
+    <div class="kpi"><span>Orders this week</span><strong>1,284</strong></div>
+    <div class="kpi"><span>Avg. order value</span><strong>$312</strong></div>
+    <div class="kpi"><span>Reorder rate</span><strong>64%</strong></div>
+    <div class="kpi"><span>Open issues</span><strong>17</strong></div>
+  </div>
+  <div class="chart">
+    <div class="bar" style="height:42%"></div><div class="bar" style="height:55%"></div><div class="bar" style="height:48%"></div>
+    <div class="bar" style="height:63%"></div><div class="bar" style="height:58%"></div><div class="bar" style="height:71%"></div>
+    <div class="bar" style="height:66%"></div><div class="bar" style="height:77%"></div><div class="bar hi" style="height:89%"></div>
+    <div class="bar" style="height:74%"></div><div class="bar" style="height:69%"></div><div class="bar" style="height:81%"></div>
+  </div>
+</main>
+</body>
+</html>
