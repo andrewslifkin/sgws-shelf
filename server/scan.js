@@ -51,6 +51,14 @@ function pretty(name) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+// "2026-07-20_order-builder.html" -> "Order builder". The UI already shows a
+// date, so a leading YYYY-MM-DD in the name is dropped from the default title.
+const DATE_PREFIX = /^\d{4}-\d{2}-\d{2}[\s_-]+/;
+function titleFrom(name) {
+  const rest = name.replace(DATE_PREFIX, '');
+  return pretty(rest.replace(/\.[^.]+$/, '') ? rest : name);
+}
+
 function readDir(dir) {
   try {
     return fs.readdirSync(dir, { withFileTypes: true });
@@ -119,7 +127,7 @@ export function scanRoot(root, cfg) {
       root,
       path: abs,
       rel: toPosix(rel || path.basename(abs)),
-      title: sc.title || pretty(name),
+      title: sc.title || titleFrom(name),
       project: sc.project || (segs.length > 1 ? pretty(segs[0]) : null),
       author: sc.author || null,
       tags: Array.isArray(sc.tags) ? sc.tags.map(String) : [],
