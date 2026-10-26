@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, useLibrary, useRoute, usePref, go } from './lib.js';
 import Sidebar from './Sidebar.jsx';
 import Browse from './Browse.jsx';
 import Viewer from './Viewer.jsx';
 import Palette from './Palette.jsx';
 import Settings from './Settings.jsx';
+import BulkBar from './BulkBar.jsx';
 import FirstRun from './FirstRun.jsx';
 
 function AddFolder({ onClose, onAdded }) {
@@ -83,6 +84,7 @@ export default function App() {
   const route = useRoute();
   const [scope, setScope] = usePref('scope', 'all');
   const [project, setProject] = usePref('project', null);
+  const [tag, setTag] = usePref('tag', null);
   const [type, setType] = usePref('type', 'all');
   const [view, setView] = usePref('view', 'grid');
   const [sort, setSort] = usePref('sort', 'modified');
@@ -90,6 +92,8 @@ export default function App() {
   const [q, setQ] = useState('');
   const [palette, setPalette] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
+  const lastPicked = useRef(null);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -110,6 +114,7 @@ export default function App() {
     if (scope === 'starred') pool = pool.filter((i) => i.starred);
     if (scope === 'recent') pool = pool.filter((i) => Date.now() - i.mtime < 7 * 86400000);
     if (project) pool = pool.filter((i) => i.project === project);
+    if (tag) pool = pool.filter((i) => (i.tags || []).includes(tag));
     const s = q.trim().toLowerCase();
     if (s) pool = pool.filter((i) => [i.title, i.project, i.author, i.rel, ...(i.tags || [])].some((f) => f && f.toLowerCase().includes(s)));
     const by = {
@@ -127,16 +132,55 @@ export default function App() {
         { key: 'images', label: 'Images', count: n('images') },
         { key: 'video', label: 'Video', count: n('video') },
       ],
-      heading: project || { all: 'All items', recent: 'Recent', starred: 'Starred' }[scope],
+      heading: [project, tag && `#${tag}`].filter(Boolean).join(' · ') || { all: 'All items', recent: 'Recent', starred: 'Starred' }[scope],
     };
-  }, [items, scope, project, q, type, sort]);
+  }, [items, scope, project, tag, q, type, sort]);
 
   const clear = useCallback(() => {
     setQ('');
     setType('all');
     setProject(null);
+    setTag(null);
     setScope('all');
-  }, [setType, setProject, setScope]);
+  }, [setType, setProject, setTag, setScope]);
+
+  // Names for the project / tag pickers, and tag counts for the sidebar.
+  const { projectNames, tagCounts } = useMemo(() => {
+    const counts = {};
+    for (const i of items) for (const t of i.tags || []) counts[t] = (counts[t] || 0) + 1;
+    return {
+      projectNames: [...new Set(items.map((i) => i.project).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+      tagCounts: Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+    };
+  }, [items]);
+
+  // Selection only ever holds items that are on screen.
+  useEffect(() => {
+    setSelected((prev) => {
+      const ids = new Set(visible.map((i) => i.id));
+      const next = new Set([...prev].filter((id) => ids.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [visible]);
+
+  // Click toggles one card; shift-click extends from the last one clicked.
+  const toggle = (id, range = false) => {
+    const anchor = lastPicked.current; // read now: the updater below runs after we overwrite it
+    setSelected((prev) => {
+      const next = new Set(prev);
+      const order = visible.map((i) => i.id);
+      const from = order.indexOf(anchor);
+      const to = order.indexOf(id);
+      if (range && from !== -1 && to !== -1) {
+        const on = !prev.has(id);
+        for (const k of order.slice(Math.min(from, to), Math.max(from, to) + 1)) on ? next.add(k) : next.delete(k);
+      } else if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    lastPicked.current = id;
+  };
+  const selectAll = (on = true) => setSelected(on ? new Set(visible.map((i) => i.id)) : new Set());
 
   if (!state) {
     return <div className="min-h-screen flex items-center justify-center text-muted">{error ? `Can’t reach the Shelf server. ${error}` : 'Loading…'}</div>;
@@ -144,6 +188,16 @@ export default function App() {
 
   const overlays = (
     <>
+      <datalist id="shelf-projects">
+        {projectNames.map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
+      <datalist id="shelf-tags">
+        {tagCounts.map(([t]) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
       {palette && (
         <Palette
           items={items}
@@ -192,9 +246,12 @@ export default function App() {
         status={state.status}
         scope={scope}
         project={project}
+        tag={tag}
+        tags={tagCounts}
         route={route}
         onScope={setScope}
         onProject={setProject}
+        onTag={setTag}
         onAddFolder={() => setAdding(true)}
       />
       {route.name === 'settings' ? (
@@ -219,7 +276,13 @@ export default function App() {
           density={density}
           onClear={clear}
           onOpenPalette={() => setPalette(true)}
+          selected={selected}
+          onToggle={toggle}
+          onSelectAll={selectAll}
         />
+      )}
+      {selected.size > 0 && route.name === 'browse' && (
+        <BulkBar ids={[...selected]} total={visible.length} onSelectAll={() => selectAll(true)} onClear={() => selectAll(false)} onChanged={refresh} />
       )}
       {overlays}
     </div>

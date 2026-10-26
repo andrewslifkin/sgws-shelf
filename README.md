@@ -89,6 +89,14 @@ Optional. Without one, Shelf uses the folder name as the title and the first fol
 - `version` in a version folder's `shelf.json` overrides the folder name.
 - `capture` overrides thumbnail settings for that item.
 
+## Organizing
+
+- **One item:** open it and edit Project or Tags in the side panel. Both suggest values already in use.
+- **Many items:** tick the checkbox on a card (or row in list view). Shift-click extends from the last one you ticked. A bar appears to set a project, reset it to the folder name, or add or remove a tag on all of them. Esc clears the selection.
+- **Filter by tag:** click a tag in the sidebar.
+
+A project you set overrides the one Shelf derives from the folder name, so you can regroup items without moving files. Everything saves to `shelf.json`, so teammates see it too.
+
 ## Build before capture
 
 For a folder with a `package.json` build script, Shelf runs `npm run build` in it, then serves the first of `dist/`, `build/` or `out/` that has an `index.html`. The command, output folders and timeout are in Settings.

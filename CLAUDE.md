@@ -35,7 +35,7 @@ There is no test suite, linter, or formatter configured. Set `SHELF_HOME` to a t
 
 **Per-prototype origins:** each prototype is served at `http://<id>.localhost:<port>/` (versions: `<id>--<tag>.localhost`), matched by `PROTO_HOST` in `index.js` *before* API/UI routing. This is what makes absolute asset paths and per-prototype localStorage work. Item ids are the first 10 hex chars of sha1 of the absolute path, so moving a folder changes its id (and loses its star).
 
-**Editing metadata** writes `shelf.json` (or `<file>.shelf.json` for videos) via `writeSidecar` in `index.js`, then rescans the root; the index is never the write target for titles/tags/notes.
+**Editing metadata** writes `shelf.json` (or `<file>.shelf.json` for videos) via `writeSidecar` in `index.js`, then rescans the root; the index is never the write target for titles/tags/notes. `POST /api/items/bulk` applies `project` / `addTags` / `removeTags` to many items through the same `writeSidecar`, rescanning each root once; the UI side is `BulkBar.jsx` plus selection state in `App.jsx`.
 
 **UI (`ui/`)** — React 19 + Tailwind v4 via Vite (`root: 'ui'`, output `../dist`). `lib.js` holds the `api` client, `useLibrary` (fetches `/api/state` once, refetches on SSE events), hash routing, and prefs. Views: `Browse` (grid), `Viewer`, `Palette` (⌘K), `Settings`, `FirstRun`, `Sidebar`. Fonts are bundled in `ui/fonts` (nothing loads from the network).
 

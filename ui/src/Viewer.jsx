@@ -197,7 +197,7 @@ function VideoStage({ item, mediaRef }) {
 }
 
 // ---------- details panel ----------
-function Field({ value, onSave, placeholder, className = '', label }) {
+function Field({ value, onSave, placeholder, className = '', label, list }) {
   const [v, setV] = useState(value || '');
   useEffect(() => setV(value || ''), [value]);
   const commit = () => {
@@ -206,6 +206,7 @@ function Field({ value, onSave, placeholder, className = '', label }) {
   return (
     <input
       aria-label={label}
+      list={list}
       value={v}
       placeholder={placeholder}
       onChange={(e) => setV(e.target.value)}
@@ -255,6 +256,7 @@ function Tags({ tags, onSave }) {
             }
           }}
           aria-label="New tag"
+          list="shelf-tags"
           className="h-[26px] w-28 px-2.5 rounded-full border border-line-2 text-[12px] outline-none"
         />
       ) : (
@@ -345,7 +347,7 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
         <dd className="m-0">{sizeLine}</dd>
         <dt className="text-muted">Project</dt>
         <dd className="m-0">
-          <Field label="Project" value={item.project} placeholder="Add project" onSave={(project) => save({ project })} className="h-6" />
+          <Field label="Project" list="shelf-projects" value={item.project} placeholder="Add project" onSave={(project) => save({ project })} className="h-6" />
         </dd>
         <dt className="text-muted">Author</dt>
         <dd className="m-0 flex items-center gap-1.5">

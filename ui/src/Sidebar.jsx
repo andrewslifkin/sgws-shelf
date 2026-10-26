@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Logo, Grid, Clock, Star, Folder, Plus, Gear, Spinner } from './icons.jsx';
 import { ago, dotFor, go } from './lib.js';
 
@@ -5,7 +6,10 @@ const navBtn = (on) =>
   `h-8 px-2 rounded-md flex items-center gap-2.5 text-left w-full ${on ? 'bg-hover text-ink font-medium' : 'text-ink-2 hover:bg-hover/60'}`;
 const count = 'font-mono text-[11.5px] text-muted';
 
-export default function Sidebar({ items, config, status, scope, project, route, onScope, onProject, onAddFolder }) {
+const TAGS_SHOWN = 12;
+
+export default function Sidebar({ items, config, status, scope, project, tag, tags, route, onScope, onProject, onTag, onAddFolder }) {
+  const [allTags, setAllTags] = useState(false);
   const inBrowse = route.name === 'browse';
   const recentCount = items.filter((i) => Date.now() - i.mtime < 7 * 86400000).length;
   const starCount = items.filter((i) => i.starred).length;
@@ -22,6 +26,7 @@ export default function Sidebar({ items, config, status, scope, project, route, 
   const pick = (s) => {
     onScope(s);
     onProject(null);
+    onTag(null);
     go('/');
   };
 
@@ -33,17 +38,17 @@ export default function Sidebar({ items, config, status, scope, project, route, 
       </button>
 
       <nav aria-label="Library" className="flex flex-col gap-0.5">
-        <button onClick={() => pick('all')} className={navBtn(inBrowse && !project && scope === 'all')}>
+        <button onClick={() => pick('all')} className={navBtn(inBrowse && !project && !tag && scope === 'all')}>
           <Grid />
           <span className="flex-1">All items</span>
           <span className={count}>{items.length}</span>
         </button>
-        <button onClick={() => pick('recent')} className={navBtn(inBrowse && !project && scope === 'recent')}>
+        <button onClick={() => pick('recent')} className={navBtn(inBrowse && !project && !tag && scope === 'recent')}>
           <Clock />
           <span className="flex-1">Recent</span>
           <span className={count}>{recentCount}</span>
         </button>
-        <button onClick={() => pick('starred')} className={navBtn(inBrowse && !project && scope === 'starred')}>
+        <button onClick={() => pick('starred')} className={navBtn(inBrowse && !project && !tag && scope === 'starred')}>
           <Star />
           <span className="flex-1">Starred</span>
           <span className={count}>{starCount}</span>
@@ -68,6 +73,32 @@ export default function Sidebar({ items, config, status, scope, project, route, 
               <span className={count}>{n}</span>
             </button>
           ))}
+        </div>
+      )}
+
+      {tags.length > 0 && (
+        <div className="flex flex-col gap-0.5">
+          <div className="px-2 pb-1.5 text-[12px] text-muted">Tags</div>
+          {(allTags ? tags : tags.slice(0, TAGS_SHOWN)).map(([name, n]) => (
+            <button
+              key={name}
+              onClick={() => {
+                onTag(tag === name ? null : name);
+                onScope('all');
+                go('/');
+              }}
+              aria-pressed={tag === name}
+              className={navBtn(inBrowse && tag === name) + ' h-[30px]'}
+            >
+              <span className="flex-1 truncate">{name}</span>
+              <span className={count}>{n}</span>
+            </button>
+          ))}
+          {tags.length > TAGS_SHOWN && (
+            <button onClick={() => setAllTags((v) => !v)} className="h-[30px] px-2 text-left text-[12px] text-muted hover:text-ink">
+              {allTags ? 'Show fewer' : `Show all ${tags.length}`}
+            </button>
+          )}
         </div>
       )}
 

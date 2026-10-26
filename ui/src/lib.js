@@ -13,6 +13,7 @@ async function request(method, url, body) {
 export const api = {
   state: () => request('GET', '/api/state'),
   updateItem: (id, patch) => request('PATCH', `/api/items/${id}`, patch),
+  bulkUpdate: (ids, patch) => request('POST', '/api/items/bulk', { ids, patch }),
   star: (id, on) => request('POST', `/api/items/${id}/star`, { on }),
   open: (id, extra) => request('POST', `/api/items/${id}/open`, extra || {}),
   reveal: (id, extra) => request('POST', `/api/items/${id}/reveal`, extra || {}),

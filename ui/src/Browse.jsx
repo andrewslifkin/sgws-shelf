@@ -77,11 +77,35 @@ function Avatar({ name }) {
   return <span className="w-[18px] h-[18px] rounded-full bg-hover text-ink-2 text-[9px] font-semibold flex items-center justify-center flex-none">{initials(name)}</span>;
 }
 
-function Card({ item }) {
+function Check({ on, label, onToggle, className = '' }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      aria-label={label}
+      onClick={(e) => onToggle(e.shiftKey)}
+      className={`w-[22px] h-[22px] rounded-md flex items-center justify-center flex-none shadow-[inset_0_0_0_1px_rgba(23,23,26,0.25)] ${on ? 'bg-ink text-white shadow-none' : 'bg-white/95 text-transparent hover:text-faint'} ${className}`}
+    >
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2.5 6.2l2.4 2.4 4.6-5" />
+      </svg>
+    </button>
+  );
+}
+
+function Card({ item, picked, anyPicked, onToggle }) {
   const failed = item.thumb.status === 'failed' && !item.thumbUrl;
   const meta = [item.project, item.author, ago(item.mtime)].filter(Boolean);
   return (
-    <div className="flex flex-col gap-2.5 min-w-0">
+    <div className="group flex flex-col gap-2.5 min-w-0">
+      <div className={`relative rounded-lg ${picked ? 'shadow-[0_0_0_2px_var(--color-focus)]' : ''}`}>
+      <Check
+        on={picked}
+        label={`Select ${item.title}`}
+        onToggle={(range) => onToggle(item.id, range)}
+        className={`absolute top-2 right-2 z-10 ${picked || anyPicked ? '' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}
+      />
       {failed ? (
         <FailedThumb item={item} />
       ) : (
@@ -101,6 +125,7 @@ function Card({ item }) {
           )}
         </a>
       )}
+      </div>
       <div className="flex items-start gap-2">
         <div className="flex-1 min-w-0 flex flex-col gap-1">
           <a href={`#/item/${item.id}`} className="font-medium text-[13.5px] truncate no-underline text-ink">
@@ -117,7 +142,8 @@ function Card({ item }) {
   );
 }
 
-function Table({ items }) {
+function Table({ items, selected, onToggle, onSelectAll }) {
+  const all = items.length > 0 && items.every((i) => selected.has(i.id));
   const th = 'px-3.5 py-2.5 font-medium';
   const td = 'px-3.5 py-1.5 whitespace-nowrap';
   return (
@@ -125,6 +151,9 @@ function Table({ items }) {
       <table className="w-full min-w-[880px] border-collapse text-[13px]">
         <thead>
           <tr className="text-left text-muted text-[12px] border-b border-line">
+            <th className={th + ' w-8 pr-0'}>
+              <Check on={all} label="Select all" onToggle={() => onSelectAll(!all)} className="shadow-[inset_0_0_0_1px_rgba(23,23,26,0.25)]" />
+            </th>
             <th className={th}>Name</th>
             <th className={th}>Project</th>
             <th className={th}>Type</th>
@@ -138,7 +167,10 @@ function Table({ items }) {
         </thead>
         <tbody>
           {items.map((it) => (
-            <tr key={it.id} className="border-b border-line-3 last:border-b-0 hover:bg-panel">
+            <tr key={it.id} className={`border-b border-line-3 last:border-b-0 ${selected.has(it.id) ? 'bg-subtle' : 'hover:bg-panel'}`}>
+              <td className="pl-3.5 pr-0 py-1.5">
+                <Check on={selected.has(it.id)} label={`Select ${it.title}`} onToggle={(range) => onToggle(it.id, range)} />
+              </td>
               <td className={td}>
                 <a href={`#/item/${it.id}`} className="flex items-center gap-3 no-underline text-ink font-medium">
                   <span className="relative w-11 h-7 rounded overflow-hidden flex-none shadow-[inset_0_0_0_1px_rgba(23,23,26,0.06)]" style={{ background: tintFor(it.id) }}>
@@ -170,7 +202,7 @@ function Table({ items }) {
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
 const SEG_OFF = 'bg-transparent text-muted hover:text-ink';
 
-export default function Browse({ items, allCount, heading, chips, type, onType, q, onQ, view, onView, sort, onSort, status, density, onClear, onOpenPalette }) {
+export default function Browse({ items, allCount, heading, chips, type, onType, q, onQ, view, onView, sort, onSort, status, density, onClear, onOpenPalette, selected, onToggle, onSelectAll }) {
   const cap = status.capture;
   const pct = cap.total ? Math.round(((cap.done + cap.failed) / cap.total) * 100) : 0;
   const minCol = density === 'compact' ? 200 : 248;
@@ -266,14 +298,14 @@ export default function Browse({ items, allCount, heading, chips, type, onType, 
           )}
         </div>
       ) : view === 'grid' ? (
-        <div className="px-6 pt-5 pb-8 grid gap-x-5 gap-y-6" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${minCol}px, 100%), 1fr))` }}>
+        <div className={`px-6 pt-5 ${selected.size ? 'pb-28' : 'pb-8'} grid gap-x-5 gap-y-6`} style={{ gridTemplateColumns: `repeat(auto-fill, minmax(min(${minCol}px, 100%), 1fr))` }}>
           {items.map((it) => (
-            <Card key={it.id} item={it} />
+            <Card key={it.id} item={it} picked={selected.has(it.id)} anyPicked={selected.size > 0} onToggle={onToggle} />
           ))}
         </div>
       ) : (
-        <div className="px-6 pt-4 pb-8">
-          <Table items={items} />
+        <div className={`px-6 pt-4 ${selected.size ? 'pb-28' : 'pb-8'}`}>
+          <Table items={items} selected={selected} onToggle={onToggle} onSelectAll={onSelectAll} />
         </div>
       )}
     </main>

@@ -108,11 +108,21 @@ function writeSidecar(item, patch) {
       else next[key] = v;
     }
   }
-  if (Array.isArray(patch.tags)) {
-    const tags = [...new Set(patch.tags.map((t) => String(t).trim()).filter(Boolean))];
+  // `tags` replaces the list; `addTags` / `removeTags` change it relative to
+  // what each item already has (used by bulk edits).
+  const clean = (list) => [...new Set(list.map((t) => String(t).trim()).filter(Boolean))];
+  let tags = Array.isArray(patch.tags) ? clean(patch.tags) : Array.isArray(current.tags) ? clean(current.tags) : [];
+  if (Array.isArray(patch.addTags)) tags = clean([...tags, ...patch.addTags]);
+  if (Array.isArray(patch.removeTags)) {
+    const drop = new Set(clean(patch.removeTags));
+    tags = tags.filter((t) => !drop.has(t));
+  }
+  if (Array.isArray(patch.tags) || Array.isArray(patch.addTags) || Array.isArray(patch.removeTags)) {
     if (tags.length) next.tags = tags;
     else delete next.tags;
   }
+  // Don't create an empty sidecar just to say "nothing to remember".
+  if (!Object.keys(next).length && !fs.existsSync(file)) return;
   fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n');
 }
 
@@ -166,6 +176,34 @@ async function api(req, res, url) {
     return json(res, 200, { items: allItems().map(present), config: presentConfig(), status: status() });
   }
   if (m === 'GET' && a === 'status') return json(res, 200, status());
+
+  if (m === 'POST' && a === 'items' && id === 'bulk') {
+    const body = await readBody(req);
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String))].slice(0, 1000) : [];
+    const p = body.patch && typeof body.patch === 'object' ? body.patch : {};
+    const patch = {};
+    if ('project' in p) patch.project = p.project;
+    if (Array.isArray(p.addTags)) patch.addTags = p.addTags;
+    if (Array.isArray(p.removeTags)) patch.removeTags = p.removeTags;
+    if (!ids.length || !Object.keys(patch).length) return json(res, 400, { error: 'Nothing to update.' });
+
+    const roots = new Set();
+    let updated = 0;
+    const failed = [];
+    for (const itemId of ids) {
+      const item = getItem(itemId);
+      if (!item) continue;
+      try {
+        writeSidecar(item, patch);
+        roots.add(item.root);
+        updated += 1;
+      } catch (err) {
+        failed.push({ id: itemId, error: String(err.message || err) });
+      }
+    }
+    for (const root of roots) rescan(root); // once per folder, not once per item
+    return json(res, 200, { updated, failed });
+  }
 
   if (a === 'items' && id) {
     const item = getItem(id);
