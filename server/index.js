@@ -98,7 +98,7 @@ function pickFolder() {
 }
 
 function writeSidecar(item, patch) {
-  const file = sidecarFor(item.kind, item.path);
+  const file = sidecarFor(item.kind, item.path, item.single);
   const current = readSidecar(file);
   const next = { ...current };
   for (const key of ['title', 'project', 'author', 'notes', 'entry', 'version']) {

@@ -59,6 +59,7 @@ Each teammate runs their own Shelf against the same synced folder. `shelf.json` 
 |---|---|
 | A folder with `index.html` | Prototype, served live in the viewer |
 | A folder with `package.json` and a `build` script | Prototype, built before capture (see below) |
+| An `.html` file in a folder that has no `index.html` | One prototype per file, served from its folder so relative assets load |
 | Sibling folders `v1/`, `v2/`… under one parent | One prototype with versions, newest first |
 | Images (png, jpg, webp, gif, avif) in one folder | One image set |
 | A video (mp4, mov, webm, m4v) | One item per file |
@@ -83,7 +84,7 @@ Optional. Without one, Shelf uses the folder name as the title and the first fol
 ```
 
 - Folder items: `shelf.json` inside the folder.
-- Videos: `<file>.shelf.json` next to the file, e.g. `walkthrough.mp4.shelf.json`.
+- Videos and single html files: `<file>.shelf.json` next to the file, e.g. `walkthrough.mp4.shelf.json`.
 - `entry` points at an html file other than `index.html`.
 - `version` in a version folder's `shelf.json` overrides the folder name.
 - `capture` overrides thumbnail settings for that item.

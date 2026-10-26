@@ -408,7 +408,7 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
       </div>
 
       <div className="mt-auto text-[11.5px] text-muted leading-relaxed">
-        Details save to <span className={mono}>{item.kind === 'video' ? item.displayPath.split('/').pop() + '.shelf.json' : 'shelf.json'}</span> next to the item, so they travel with it.
+        Details save to <span className={mono}>{item.kind === 'video' || item.single ? item.displayPath.split('/').pop() + '.shelf.json' : 'shelf.json'}</span> next to the item, so they travel with it.
       </div>
     </aside>
   );

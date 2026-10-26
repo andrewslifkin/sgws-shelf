@@ -5,6 +5,7 @@ import picomatch from 'picomatch';
 
 export const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif']);
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.m4v']);
+const HTML_EXT = new Set(['.html', '.htm']);
 const VERSION_DIR = /^v(\d+)$/i;
 const ALWAYS_SKIP = new Set(['node_modules', '.git', '.shelf', '.DS_Store']);
 const MAX_FILES = 5000;
@@ -38,8 +39,9 @@ export function readSidecar(file) {
   }
 }
 
-export function sidecarFor(kind, abs) {
-  return kind === 'video' ? abs + '.shelf.json' : path.join(abs, 'shelf.json');
+// Videos and single html files are files, so their sidecar sits next to them.
+export function sidecarFor(kind, abs, single = false) {
+  return kind === 'video' || single ? abs + '.shelf.json' : path.join(abs, 'shelf.json');
 }
 
 function pretty(name) {
@@ -106,10 +108,10 @@ export function scanRoot(root, cfg) {
   const outDirs = new Set(cfg.build.outDirs || []);
   const items = [];
 
-  const base = (kind, abs, name) => {
+  const base = (kind, abs, name, single = false) => {
     const rel = path.relative(root, abs);
     const segs = rel ? rel.split(path.sep) : [];
-    const sidecar = sidecarFor(kind, abs);
+    const sidecar = sidecarFor(kind, abs, single);
     const sc = readSidecar(sidecar);
     return {
       id: idFor(abs),
@@ -230,6 +232,28 @@ export function scanRoot(root, cfg) {
       });
     }
 
+    // A folder with no index.html is a bag of files: each html file in it is
+    // its own prototype, served from the folder so relative assets still load.
+    for (const e of files) {
+      if (!HTML_EXT.has(path.extname(e.name).toLowerCase())) continue;
+      const abs = path.join(dir, e.name);
+      let st = { mtimeMs: 0, size: 0 };
+      try {
+        st = fs.statSync(abs);
+      } catch {}
+      items.push({
+        ...base('proto', abs, e.name, true),
+        single: true,
+        entry: e.name,
+        build: false,
+        versions: [],
+        mtime: Math.round(st.mtimeMs),
+        size: st.size,
+        files: 1,
+        sig: `${Math.round(st.mtimeMs)}:${st.size}:${e.name}`,
+      });
+    }
+
     const consumed = new Set(versionDirs.map((v) => path.basename(v.dir)));
     for (const d of subdirs) if (!consumed.has(d.name)) walk(path.join(dir, d.name));
   };
@@ -240,7 +264,7 @@ export function scanRoot(root, cfg) {
 
 // The folder a prototype is served from: its own folder, or the build output.
 export function servedDir(item, cfg, versionTag) {
-  let dir = item.path;
+  let dir = item.single ? path.dirname(item.path) : item.path;
   let build = item.build;
   let entry = item.entry;
   if (item.versions && item.versions.length) {
