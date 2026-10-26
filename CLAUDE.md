@@ -1,0 +1,46 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Shelf is a local-only library app for browsing prototypes, screenshots and recordings from watched folders. A Node server (no framework, plain `node:http`) scans folders, indexes them in SQLite, captures thumbnails in headless Chrome, and serves a React UI. See `README.md` for user-facing behavior (item detection rules, `shelf.json` schema, OneDrive notes).
+
+## Commands
+
+Requires Node >= 22.13 (uses built-in `node:sqlite`) and a normal Google Chrome install (Playwright drives it via `playwright-core`; no browser download).
+
+```sh
+npm install
+npm start          # vite build + serve on http://localhost:4100
+npm run serve      # serve only (needs dist/ already built)
+npm run dev        # server with restart on changes in server/
+npm run dev:ui     # Vite on :5173 with HMR, proxies /api to :4100 (run `dev` alongside it)
+npm run build      # UI -> dist/
+npm run agent:install / agent:uninstall   # macOS launch agent
+```
+
+There is no test suite, linter, or formatter configured. Set `SHELF_HOME` to a temp dir to run against throwaway state instead of `~/Library/Application Support/Shelf`; `SHELF_PORT` and `SHELF_CHROME` override port and Chrome path.
+
+## Architecture
+
+**Data flow:** watched folders → `scan.js` (pure scan into item objects) → `db.js` (`syncRoot` diffs by a content signature) → changed ids go to `capture.js` queue → Playwright thumbnail → `index.js` API → UI. The SQLite `index.db` is a disposable cache; folders and `shelf.json` sidecars are the source of truth. Only stars and thumbnails are per-machine state.
+
+- `server/index.js` — HTTP server, API routes, SSE broadcast (coalesced 150ms), and the loopback/host/origin guard (`allowed()`). Requires header `x-shelf: 1` on non-GET API calls; the UI's `request()` in `ui/src/lib.js` sets it. API handlers are one big `api()` function dispatching on `method` + path parts.
+- `server/library.js` — orchestrates scan + chokidar watcher. Watch events are debounced per root (`capture.quiet` seconds) before `rescan`.
+- `server/scan.js` — item detection (proto / images / video), version folders (`v1`, `v2`… become one item), ignore patterns (picomatch), and `fingerprint()`, which excludes `shelf.json` and build-output dirs so edits to details or builds never re-trigger capture. `servedDir()` resolves what directory actually gets served for a prototype (build output vs source).
+- `server/capture.js` — serial capture queue; runs a project's `npm run build` (only if `node_modules` exists, never installs), then screenshots via headless Chrome. Per-item build logs go to `logs/`.
+- `server/serve.js` — static file serving with range support, used for both the UI (`dist/`) and prototypes.
+- `server/config.js` / `paths.js` — `config.json` and data-dir locations.
+
+**Per-prototype origins:** each prototype is served at `http://<id>.localhost:<port>/` (versions: `<id>--<tag>.localhost`), matched by `PROTO_HOST` in `index.js` *before* API/UI routing. This is what makes absolute asset paths and per-prototype localStorage work. Item ids are the first 10 hex chars of sha1 of the absolute path, so moving a folder changes its id (and loses its star).
+
+**Editing metadata** writes `shelf.json` (or `<file>.shelf.json` for videos) via `writeSidecar` in `index.js`, then rescans the root; the index is never the write target for titles/tags/notes.
+
+**UI (`ui/`)** — React 19 + Tailwind v4 via Vite (`root: 'ui'`, output `../dist`). `lib.js` holds the `api` client, `useLibrary` (fetches `/api/state` once, refetches on SSE events), hash routing, and prefs. Views: `Browse` (grid), `Viewer`, `Palette` (⌘K), `Settings`, `FirstRun`, `Sidebar`. Fonts are bundled in `ui/fonts` (nothing loads from the network).
+
+## Constraints to preserve
+
+- Server binds only to `127.0.0.1` / `::1`; the host and origin checks in `allowed()` exist to block DNS rebinding and cross-site calls. Don't loosen them.
+- Shelf must never run `npm install` in a user's folder.
+- Packages are plain ESM (`"type": "module"`); server code uses no TypeScript or build step.
