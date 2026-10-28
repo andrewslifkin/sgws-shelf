@@ -134,6 +134,8 @@ export function scanRoot(root, cfg) {
       notes: typeof sc.notes === 'string' ? sc.notes : '',
       capture: sc.capture && typeof sc.capture === 'object' ? sc.capture : {},
       hasSidecar: fs.existsSync(sidecar),
+      group: typeof sc.group === 'string' && sc.group ? sc.group : null,
+      latest: sc.latest === true,
     };
   };
 
@@ -193,7 +195,7 @@ export function scanRoot(root, cfg) {
         ...base('proto', dir, name),
         entry: cur.entry,
         build: cur.build,
-        versions: versionDirs.map(({ tag, dir: d, note, mtime, build }) => ({ tag, dir: d, note, mtime, build })),
+        versions: versionDirs.map(({ tag, dir: d, entry, note, mtime, build }) => ({ tag, dir: d, entry, note, mtime, build })),
         mtime: cur.mtime,
         size: cur.size,
         files: cur.files,
@@ -267,7 +269,60 @@ export function scanRoot(root, cfg) {
   };
 
   if (fs.existsSync(root)) walk(root);
-  return items;
+  return collapseGroups(items);
+}
+
+// Prototypes whose sidecars share a `group` id are revisions of one piece of
+// work. They fold into a single item whose `versions` are the members: the one
+// marked `latest` (else the newest) first, then the rest newest-first. The id
+// comes from the group, so a star survives when the latest version changes.
+function collapseGroups(items) {
+  const groups = new Map();
+  const out = [];
+  for (const it of items) {
+    if (it.kind === 'proto' && it.group && !it.versions.length) {
+      if (!groups.has(it.group)) groups.set(it.group, []);
+      groups.get(it.group).push(it);
+    } else {
+      out.push(it);
+    }
+  }
+  for (const [group, members] of groups) {
+    if (members.length < 2) {
+      out.push(...members);
+      continue;
+    }
+    members.sort((a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path));
+    const primary = members.find((m) => m.latest) || members[0];
+    const ordered = [primary, ...members.filter((m) => m !== primary)];
+    const tags = new Set();
+    const versions = ordered.map((m) => {
+      const file = path.basename(m.path);
+      const base = (m.single ? file.replace(/\.[^.]+$/, '') : file) || 'version';
+      let tag = base;
+      for (let n = 2; tags.has(tag); n++) tag = `${base}-${n}`;
+      tags.add(tag);
+      return {
+        tag,
+        dir: m.single ? path.dirname(m.path) : m.path,
+        entry: m.entry,
+        build: m.build,
+        note: file,
+        mtime: m.mtime,
+        path: m.path,
+        single: !!m.single,
+        latest: m === primary,
+      };
+    });
+    out.push({
+      ...primary,
+      id: idFor(`group:${group}`),
+      group,
+      versions,
+      sig: `group:${ordered.map((m) => `${m.id}:${m.sig}`).join('|')}`,
+    });
+  }
+  return out;
 }
 
 // The folder a prototype is served from: its own folder, or the build output.
@@ -279,6 +334,7 @@ export function servedDir(item, cfg, versionTag) {
     const v = item.versions.find((x) => x.tag === versionTag) || item.versions[0];
     dir = v.dir;
     build = v.build;
+    entry = v.entry || entry;
   }
   if (!build) return { dir, entry };
   for (const out of cfg.build.outDirs) {

@@ -386,18 +386,45 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
 
       {item.kind === 'proto' && item.versions.length > 1 && (
         <div className="flex flex-col gap-1.5">
-          <div className="text-[12px] text-muted pb-1">Versions</div>
+          <div className="flex items-center pb-1">
+            <div className="flex-1 text-[12px] text-muted">Versions</div>
+            {item.group && (
+              <button
+                onClick={() => api.versionOp(item.id, { op: 'unmerge' }).then(() => toast('Unmerged'), (e) => toast(e.message))}
+                className="text-[12px] text-ink-2 underline underline-offset-2"
+              >
+                Unmerge
+              </button>
+            )}
+          </div>
           {item.versions.map((v) => (
-            <button
-              key={v.tag}
-              onClick={() => onVersion(v.tag)}
-              aria-pressed={version === v.tag}
-              className={`h-10 px-2.5 rounded-[7px] flex items-center gap-2.5 text-left ${version === v.tag ? 'bg-subtle' : 'hover:bg-panel'}`}
-            >
-              <span className={`${mono} text-[12px] font-medium min-w-[22px]`}>{v.tag}</span>
-              <span className="flex-1 text-ink-2 truncate">{v.note}</span>
-              <span className="text-muted text-[12px] whitespace-nowrap">{stamp(v.mtime).split(',')[0]}</span>
-            </button>
+            <div key={v.tag} className={`rounded-[7px] flex items-center ${version === v.tag ? 'bg-subtle' : 'hover:bg-panel'}`}>
+              <button onClick={() => onVersion(v.tag)} aria-pressed={version === v.tag} className="h-10 px-2.5 min-w-0 flex-1 flex items-center gap-2.5 text-left">
+                {item.group ? (
+                  <>
+                    <span className="min-w-0 flex-1 flex flex-col">
+                      <span className="text-[12.5px] font-medium whitespace-nowrap">{stamp(v.mtime)}</span>
+                      <span className="text-muted text-[11.5px] truncate">{v.note}</span>
+                    </span>
+                    {v.latest && <span className="text-[11px] font-medium text-ink-2 border border-line-2 rounded px-1.5">Latest</span>}
+                  </>
+                ) : (
+                  <>
+                    <span className={`${mono} text-[12px] font-medium min-w-[22px]`}>{v.tag}</span>
+                    <span className="flex-1 text-ink-2 truncate">{v.note}</span>
+                    <span className="text-muted text-[12px] whitespace-nowrap">{stamp(v.mtime).split(',')[0]}</span>
+                  </>
+                )}
+              </button>
+              {item.group && !v.latest && (
+                <button
+                  onClick={() => api.versionOp(item.id, { op: 'pin', tag: v.tag }).then(() => toast('Pinned as latest'), (e) => toast(e.message))}
+                  className="h-10 px-2.5 text-[12px] text-ink-2 underline underline-offset-2 whitespace-nowrap"
+                >
+                  Pin as latest
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}

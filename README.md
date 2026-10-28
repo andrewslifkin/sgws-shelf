@@ -94,6 +94,8 @@ Optional. Without one, Shelf uses the folder name as the title and the first fol
 - **One item:** open it and edit Project or Tags in the side panel. Both suggest values already in use.
 - **Many items:** tick the checkbox on a card (or row in list view). Shift-click extends from the last one you ticked. A bar appears to set a project, reset it to the folder name, or add or remove a tag on all of them. Esc clears the selection.
 - **Filter by tag:** click a tag in the sidebar.
+- **Browse by folder:** the sidebar's Locations list shows the real folders your items sit in, with counts. Click one, or click an item's Location in list view. It isn't affected by projects, tags or renames. The full path is the tooltip.
+- **Rename a project:** hover it in the sidebar and click the pencil. Renaming to a name that already exists offers to merge. This is an alias kept in `config.json` on your Mac (`projectAliases`), so no files change, new files in the same folder show under the new name, and teammates still see the original. Rename it back to remove the alias.
 
 A project you set overrides the one Shelf derives from the folder name, so you can regroup items without moving files. Everything saves to `shelf.json`, so teammates see it too.
 

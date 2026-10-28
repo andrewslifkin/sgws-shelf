@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Logo, Grid, Clock, Star, Folder, Plus, Gear, Spinner } from './icons.jsx';
+import { Logo, Grid, Clock, Star, Folder, Plus, Gear, Spinner, Pencil } from './icons.jsx';
 import { ago, dotFor, go } from './lib.js';
 
 const navBtn = (on) =>
@@ -8,8 +8,94 @@ const count = 'font-mono text-[11.5px] text-muted';
 
 const TAGS_SHOWN = 12;
 
-export default function Sidebar({ items, config, status, scope, project, tag, tags, route, onScope, onProject, onTag, onAddFolder }) {
+// One entry in the Projects list. The pencil swaps the row for a rename field.
+function ProjectRow({ name, n, on, names, onOpen, onRename }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const [merge, setMerge] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const stop = () => {
+    setEditing(false);
+    setMerge(false);
+    setError(null);
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    const next = draft.trim();
+    if (!next || next === name) return stop();
+    if (names.includes(next) && !merge) return setMerge(true);
+    setBusy(true);
+    onRename(name, next)
+      .then(stop)
+      .catch((err) => setError(err.message))
+      .finally(() => setBusy(false));
+  };
+
+  if (editing) {
+    return (
+      <form
+        onSubmit={submit}
+        onKeyDown={(e) => e.key === 'Escape' && stop()}
+        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && !busy && stop()}
+        className="px-1 py-1 flex flex-col gap-1.5"
+      >
+        <input
+          autoFocus
+          onFocus={(e) => e.target.select()}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setMerge(false);
+            setError(null);
+          }}
+          aria-label={`New name for ${name}`}
+          className="h-8 w-full min-w-0 px-2 border border-line-2 rounded-md bg-white text-[13px] outline-none focus:border-ink/40"
+        />
+        <div className="px-1 text-[11.5px] text-muted leading-snug">Only changes the name in Shelf. Your files stay as they are.</div>
+        {merge && (
+          <div className="px-1 text-[12px] text-ink-2 leading-snug">
+            “{draft.trim()}” already exists. Merge {n} {n === 1 ? 'item' : 'items'} into it?
+          </div>
+        )}
+        {error && <div className="px-1 text-[12px] text-warn-ink leading-snug">{error}</div>}
+        <div className="flex gap-1.5">
+          <button type="submit" disabled={busy} className="h-7 px-2.5 rounded-md bg-ink text-white text-[12px] font-medium disabled:opacity-40">
+            {merge ? 'Merge' : 'Rename'}
+          </button>
+          <button type="button" onClick={stop} className="h-7 px-2 rounded-md text-ink-2 text-[12px] hover:bg-hover/60">
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  return (
+    <div className="group relative">
+      <button onClick={onOpen} className={navBtn(on) + ' h-[30px]'}>
+        <span className="w-2 h-2 rounded-[2px] mx-1 flex-none" style={{ background: dotFor(name) }} />
+        <span className="flex-1 truncate">{name}</span>
+        <span className={count + ' group-hover:opacity-0 group-focus-within:opacity-0'}>{n}</span>
+      </button>
+      <button
+        onClick={() => {
+          setDraft(name);
+          setEditing(true);
+        }}
+        aria-label={`Rename project ${name}`}
+        className="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-ink-3 hover:bg-hover opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      >
+        <Pencil size={13} />
+      </button>
+    </div>
+  );
+}
+
+export default function Sidebar({ items, config, status, scope, project, tag, tags, location, locations, route, onScope, onProject, onTag, onLocation, onRenameProject, onAddFolder }) {
   const [allTags, setAllTags] = useState(false);
+  const [allLocations, setAllLocations] = useState(false);
   const inBrowse = route.name === 'browse';
   const recentCount = items.filter((i) => Date.now() - i.mtime < 7 * 86400000).length;
   const starCount = items.filter((i) => i.starred).length;
@@ -27,6 +113,7 @@ export default function Sidebar({ items, config, status, scope, project, tag, ta
     onScope(s);
     onProject(null);
     onTag(null);
+    onLocation(null);
     go('/');
   };
 
@@ -38,17 +125,17 @@ export default function Sidebar({ items, config, status, scope, project, tag, ta
       </button>
 
       <nav aria-label="Library" className="flex flex-col gap-0.5">
-        <button onClick={() => pick('all')} className={navBtn(inBrowse && !project && !tag && scope === 'all')}>
+        <button onClick={() => pick('all')} className={navBtn(inBrowse && !project && !tag && !location && scope === 'all')}>
           <Grid />
           <span className="flex-1">All items</span>
           <span className={count}>{items.length}</span>
         </button>
-        <button onClick={() => pick('recent')} className={navBtn(inBrowse && !project && !tag && scope === 'recent')}>
+        <button onClick={() => pick('recent')} className={navBtn(inBrowse && !project && !tag && !location && scope === 'recent')}>
           <Clock />
           <span className="flex-1">Recent</span>
           <span className={count}>{recentCount}</span>
         </button>
-        <button onClick={() => pick('starred')} className={navBtn(inBrowse && !project && !tag && scope === 'starred')}>
+        <button onClick={() => pick('starred')} className={navBtn(inBrowse && !project && !tag && !location && scope === 'starred')}>
           <Star />
           <span className="flex-1">Starred</span>
           <span className={count}>{starCount}</span>
@@ -59,19 +146,19 @@ export default function Sidebar({ items, config, status, scope, project, tag, ta
         <div className="flex flex-col gap-0.5">
           <div className="px-2 pb-1.5 text-[12px] text-muted">Projects</div>
           {projects.map(([name, n]) => (
-            <button
+            <ProjectRow
               key={name}
-              onClick={() => {
+              name={name}
+              n={n}
+              on={inBrowse && project === name}
+              names={projects.map((p) => p[0])}
+              onRename={onRenameProject}
+              onOpen={() => {
                 onProject(project === name ? null : name);
                 onScope('all');
                 go('/');
               }}
-              className={navBtn(inBrowse && project === name) + ' h-[30px]'}
-            >
-              <span className="w-2 h-2 rounded-[2px] mx-1 flex-none" style={{ background: dotFor(name) }} />
-              <span className="flex-1 truncate">{name}</span>
-              <span className={count}>{n}</span>
-            </button>
+            />
           ))}
         </div>
       )}
@@ -97,6 +184,35 @@ export default function Sidebar({ items, config, status, scope, project, tag, ta
           {tags.length > TAGS_SHOWN && (
             <button onClick={() => setAllTags((v) => !v)} className="h-[30px] px-2 text-left text-[12px] text-muted hover:text-ink">
               {allTags ? 'Show fewer' : `Show all ${tags.length}`}
+            </button>
+          )}
+        </div>
+      )}
+
+      {locations.length > 1 && (
+        <div className="flex flex-col gap-0.5">
+          <div className="px-2 pb-1.5 text-[12px] text-muted">Locations</div>
+          {(allLocations ? locations : locations.slice(0, TAGS_SHOWN)).map((l) => (
+            <button
+              key={l.dir}
+              onClick={() => {
+                onLocation(location === l.dir ? null : l.dir);
+                onScope('all');
+                go('/');
+              }}
+              aria-pressed={location === l.dir}
+              title={l.segments.join(' / ')}
+              className={navBtn(inBrowse && location === l.dir) + ' h-[30px]'}
+              style={{ paddingLeft: 8 + l.level * 12 }}
+            >
+              <Folder size={14} />
+              <span className="flex-1 truncate">{l.label}</span>
+              <span className={count}>{l.n}</span>
+            </button>
+          ))}
+          {locations.length > TAGS_SHOWN && (
+            <button onClick={() => setAllLocations((v) => !v)} className="h-[30px] px-2 text-left text-[12px] text-muted hover:text-ink">
+              {allLocations ? 'Show fewer' : `Show all ${locations.length}`}
             </button>
           )}
         </div>

@@ -32,6 +32,19 @@ export default function BulkBar({ ids, total, onSelectAll, onClear, onChanged })
       .finally(() => setBusy(false));
   };
 
+  const merge = () => {
+    setBusy(true);
+    setMsg(null);
+    api
+      .merge(ids)
+      .then(() => {
+        onChanged();
+        onClear();
+      })
+      .catch((e) => setMsg(e.message))
+      .finally(() => setBusy(false));
+  };
+
   const t = tag.trim();
   const p = project.trim();
 
@@ -82,6 +95,16 @@ export default function BulkBar({ ids, total, onSelectAll, onClear, onChanged })
           Remove tag
         </button>
       </form>
+
+      <button
+        type="button"
+        disabled={busy || ids.length < 2}
+        onClick={merge}
+        title="Combine the selected prototypes into one item with a version history"
+        className={btn}
+      >
+        Merge as versions
+      </button>
 
       {msg && <span className="text-warn-ink max-w-[320px]">{msg}</span>}
 

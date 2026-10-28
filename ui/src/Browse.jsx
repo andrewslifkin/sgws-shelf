@@ -142,7 +142,23 @@ function Card({ item, picked, anyPicked, onToggle }) {
   );
 }
 
-function Table({ items, selected, onToggle, onSelectAll }) {
+// "Artifacts / edi-dashboard": the folder relative to the watched folder.
+// Click to show everything in that folder; the full path is the tooltip.
+function Location({ item, onLocation }) {
+  const segs = item.location;
+  return (
+    <button onClick={() => onLocation(item.locationDir)} title={item.displayPath} className="block max-w-[280px] truncate text-left text-ink-2 hover:text-ink hover:underline underline-offset-2">
+      {segs.map((s, i) => (
+        <span key={i}>
+          {i > 0 && <span className="text-faint mx-1">/</span>}
+          <span className={i < segs.length - 1 ? 'text-muted' : ''}>{s}</span>
+        </span>
+      ))}
+    </button>
+  );
+}
+
+function Table({ items, selected, onToggle, onSelectAll, onLocation }) {
   const all = items.length > 0 && items.every((i) => selected.has(i.id));
   const th = 'px-3.5 py-2.5 font-medium';
   const td = 'px-3.5 py-1.5 whitespace-nowrap';
@@ -185,8 +201,8 @@ function Table({ items, selected, onToggle, onSelectAll }) {
               </td>
               <td className={td + ' text-ink-2'}>{it.author || ''}</td>
               <td className={td + ' text-muted'}>{ago(it.mtime)}</td>
-              <td className={`${td} ${mono} text-[11.5px] text-muted max-w-[320px] truncate`} title={it.displayPath}>
-                {it.displayPath}
+              <td className={td}>
+                <Location item={it} onLocation={onLocation} />
               </td>
               <td className="px-2 py-0.5">
                 <StarButton item={it} />
@@ -202,7 +218,7 @@ function Table({ items, selected, onToggle, onSelectAll }) {
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
 const SEG_OFF = 'bg-transparent text-muted hover:text-ink';
 
-export default function Browse({ items, allCount, heading, chips, type, onType, q, onQ, view, onView, sort, onSort, status, density, onClear, onOpenPalette, selected, onToggle, onSelectAll }) {
+export default function Browse({ items, allCount, heading, chips, type, onType, q, onQ, view, onView, sort, onSort, status, density, onClear, onOpenPalette, onLocation, selected, onToggle, onSelectAll }) {
   const cap = status.capture;
   const pct = cap.total ? Math.round(((cap.done + cap.failed) / cap.total) * 100) : 0;
   const minCol = density === 'compact' ? 200 : 248;
@@ -305,7 +321,7 @@ export default function Browse({ items, allCount, heading, chips, type, onType, 
         </div>
       ) : (
         <div className={`px-6 pt-4 ${selected.size ? 'pb-28' : 'pb-8'}`}>
-          <Table items={items} selected={selected} onToggle={onToggle} onSelectAll={onSelectAll} />
+          <Table items={items} onLocation={onLocation} selected={selected} onToggle={onToggle} onSelectAll={onSelectAll} />
         </div>
       )}
     </main>

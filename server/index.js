@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
 import { loadConfig, getConfig, saveConfig } from './config.js';
 import { HOME, tildify, expandHome } from './paths.js';
 import { allItems, getItem, setStar, setThumb } from './db.js';
-import { readSidecar, sidecarFor, servedDir } from './scan.js';
+import { readSidecar, sidecarFor, servedDir, idFor } from './scan.js';
 import { boot, rescan, rescanAll, startWatching, removeRoot, lastIndexed, onLibraryEvent } from './library.js';
 import { enqueue, captureStatus, onCaptureEvent, thumbFile, logFile, shutdownCapture } from './capture.js';
 import { sendFile, serveDir } from './serve.js';
@@ -39,18 +40,31 @@ onCaptureEvent(broadcast);
 const safeTag = (tag) => String(tag).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
 const itemUrl = (id, tag) => `http://${id}${tag ? '--' + safeTag(tag) : ''}.localhost:${PORT}/`;
 
+// The project name to show: the one from shelf.json / the folder, unless renamed here.
+function shownProject(project, aliases = getConfig().projectAliases || {}) {
+  return project && Object.hasOwn(aliases, project) ? aliases[project] : project;
+}
+
 function present(item) {
   const out = {
     ...item,
+    project: shownProject(item.project),
     displayPath: tildify(item.path),
     root: tildify(item.root),
     thumbUrl: item.thumb.status === 'done' || item.kind === 'images' ? `/api/thumbs/${item.id}?v=${item.thumb.at || item.mtime}` : null,
   };
+  // The folder the item sits in, relative to the watched folder it came from.
+  // `locationDir` is the filter key; `location` is the readable path segments.
+  const dir = item.path === item.root ? item.root : path.dirname(item.path);
+  const rel = path.relative(item.root, dir);
+  out.locationDir = dir;
+  out.location = [path.basename(item.root), ...(rel ? rel.split(path.sep) : [])];
   if (item.kind === 'proto') {
     out.url = itemUrl(item.id);
     out.versions = (item.versions || []).map((v, i) => ({
       ...v,
       dir: tildify(v.dir),
+      ...(v.path ? { path: tildify(v.path) } : {}),
       url: i === 0 ? itemUrl(item.id) : itemUrl(item.id, v.tag),
     }));
   }
@@ -97,14 +111,23 @@ function pickFolder() {
   });
 }
 
+// The files behind an item as version members: a plain prototype is one, a
+// merged item is each of its versions. Folder-style `v1`/`v2` items have none.
+function membersOf(item) {
+  if (item.kind !== 'proto') return null;
+  if (item.group) return item.versions.map((v) => ({ kind: 'proto', path: v.path, single: v.single, mtime: v.mtime, tag: v.tag }));
+  if (item.versions && item.versions.length) return null;
+  return [{ kind: 'proto', path: item.path, single: !!item.single, mtime: item.mtime }];
+}
+
 function writeSidecar(item, patch) {
   const file = sidecarFor(item.kind, item.path, item.single);
   const current = readSidecar(file);
   const next = { ...current };
-  for (const key of ['title', 'project', 'author', 'notes', 'entry', 'version']) {
+  for (const key of ['title', 'project', 'author', 'notes', 'entry', 'version', 'group', 'latest']) {
     if (key in patch) {
       const v = typeof patch[key] === 'string' ? patch[key].trim() : patch[key];
-      if (v === '' || v === null) delete next[key];
+      if (v === '' || v === null || v === false) delete next[key];
       else next[key] = v;
     }
   }
@@ -177,9 +200,29 @@ async function api(req, res, url) {
   }
   if (m === 'GET' && a === 'status') return json(res, 200, status());
 
+  if (m === 'POST' && a === 'projects' && id === 'rename') {
+    const body = await readBody(req);
+    const from = String(body.from || '').trim();
+    const to = String(body.to || '').trim();
+    if (!from || !to) return json(res, 400, { error: 'Both names are required.' });
+    // `from` is what the sidebar shows, which may be several underlying names
+    // merged by earlier renames. Point every one of them at `to`.
+    const aliases = { ...(getConfig().projectAliases || {}) };
+    const raws = new Set(allItems().filter((i) => i.project && shownProject(i.project, aliases) === from).map((i) => i.project));
+    for (const [raw, shown] of Object.entries(aliases)) if (shown === from) raws.add(raw);
+    for (const raw of raws) {
+      if (raw === to) delete aliases[raw]; // renamed back to the original
+      else aliases[raw] = to;
+    }
+    saveConfig({ projectAliases: aliases });
+    broadcast({ type: 'items' });
+    return json(res, 200, { ok: true });
+  }
+
   if (m === 'POST' && a === 'items' && id === 'bulk') {
     const body = await readBody(req);
-    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String))].slice(0, 1000) : [];
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String))] : [];
+    if (ids.length > 5000) return json(res, 400, { error: 'Too many items at once.' });
     const p = body.patch && typeof body.patch === 'object' ? body.patch : {};
     const patch = {};
     if ('project' in p) patch.project = p.project;
@@ -205,6 +248,22 @@ async function api(req, res, url) {
     return json(res, 200, { updated, failed });
   }
 
+  if (m === 'POST' && a === 'items' && id === 'merge') {
+    const body = await readBody(req);
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String))] : [];
+    const picked = ids.map(getItem);
+    if (picked.length < 2 || picked.some((i) => !i)) return json(res, 400, { error: 'Pick at least two items to merge.' });
+    if (picked.some((i) => !membersOf(i))) return json(res, 400, { error: 'Only prototypes can be merged, and not ones already grouped by v1, v2 folders.' });
+    if (new Set(picked.map((i) => i.root)).size > 1) return json(res, 400, { error: 'Items must come from the same watched folder.' });
+    const members = picked.flatMap(membersOf);
+    const group = picked.find((i) => i.group)?.group || crypto.randomBytes(5).toString('hex');
+    const newest = members.reduce((a, b) => (b.mtime > a.mtime ? b : a));
+    // Pin the newest now so the order doesn't hinge on file times that sync can reset.
+    for (const mem of members) writeSidecar(mem, { group, latest: mem === newest });
+    rescan(picked[0].root);
+    return json(res, 200, { id: idFor(`group:${group}`) });
+  }
+
   if (a === 'items' && id) {
     const item = getItem(id);
     if (!item) return json(res, 404, { error: 'Item not found' });
@@ -220,6 +279,22 @@ async function api(req, res, url) {
       writeSidecar(item, body);
       rescan(item.root);
       return json(res, 200, present(getItem(id)));
+    }
+    if (m === 'POST' && action === 'versions') {
+      const body = await readBody(req);
+      if (!item.group) return json(res, 400, { error: 'This item isn’t a merged group.' });
+      const members = membersOf(item);
+      if (body.op === 'unmerge') {
+        for (const mem of members) writeSidecar(mem, { group: null, latest: false });
+      } else if (body.op === 'pin') {
+        const pick = members.find((mem) => mem.tag === body.tag);
+        if (!pick) return json(res, 400, { error: 'No such version.' });
+        for (const mem of members) writeSidecar(mem, { latest: mem === pick });
+      } else {
+        return json(res, 400, { error: 'Unknown operation.' });
+      }
+      rescan(item.root);
+      return json(res, 200, { ok: true });
     }
     if (m === 'POST' && action === 'star') {
       const body = await readBody(req);
@@ -262,6 +337,7 @@ async function api(req, res, url) {
       const body = await readBody(req);
       delete body.folders;
       delete body.port;
+      delete body.projectAliases;
       const before = JSON.stringify({ ignore: getConfig().ignore, versions: getConfig().versions, build: getConfig().build.outDirs });
       saveConfig(body);
       const after = JSON.stringify({ ignore: getConfig().ignore, versions: getConfig().versions, build: getConfig().build.outDirs });

@@ -79,12 +79,25 @@ function AddFolder({ onClose, onAdded }) {
   );
 }
 
+// Sorts folders by path so each is followed by its subfolders, and labels each
+// one relative to its nearest listed parent (the full path if it has none).
+function nestLocations(list) {
+  const sorted = [...list].sort((a, b) => a.dir.localeCompare(b.dir));
+  const out = [];
+  for (const l of sorted) {
+    const parent = [...out].reverse().find((p) => l.dir.startsWith(p.dir + '/'));
+    out.push({ ...l, level: parent ? parent.level + 1 : 0, label: (parent ? l.segments.slice(parent.segments.length) : l.segments).join(' / ') });
+  }
+  return out;
+}
+
 export default function App() {
   const { state, error, refresh } = useLibrary();
   const route = useRoute();
   const [scope, setScope] = usePref('scope', 'all');
   const [project, setProject] = usePref('project', null);
   const [tag, setTag] = usePref('tag', null);
+  const [location, setLocation] = usePref('location', null);
   const [type, setType] = usePref('type', 'all');
   const [view, setView] = usePref('view', 'grid');
   const [sort, setSort] = usePref('sort', 'modified');
@@ -115,6 +128,7 @@ export default function App() {
     if (scope === 'recent') pool = pool.filter((i) => Date.now() - i.mtime < 7 * 86400000);
     if (project) pool = pool.filter((i) => i.project === project);
     if (tag) pool = pool.filter((i) => (i.tags || []).includes(tag));
+    if (location) pool = pool.filter((i) => i.locationDir === location);
     const s = q.trim().toLowerCase();
     if (s) pool = pool.filter((i) => [i.title, i.project, i.author, i.rel, ...(i.tags || [])].some((f) => f && f.toLowerCase().includes(s)));
     const by = {
@@ -132,27 +146,45 @@ export default function App() {
         { key: 'images', label: 'Images', count: n('images') },
         { key: 'video', label: 'Video', count: n('video') },
       ],
-      heading: [project, tag && `#${tag}`].filter(Boolean).join(' · ') || { all: 'All items', recent: 'Recent', starred: 'Starred' }[scope],
+      heading:
+        [project, tag && `#${tag}`, location && items.find((i) => i.locationDir === location)?.location.join(' / ')].filter(Boolean).join(' · ') ||
+        { all: 'All items', recent: 'Recent', starred: 'Starred' }[scope],
     };
-  }, [items, scope, project, tag, q, type, sort]);
+  }, [items, scope, project, tag, location, q, type, sort]);
 
   const clear = useCallback(() => {
     setQ('');
     setType('all');
     setProject(null);
     setTag(null);
+    setLocation(null);
     setScope('all');
-  }, [setType, setProject, setTag, setScope]);
+  }, [setType, setProject, setTag, setLocation, setScope]);
 
   // Names for the project / tag pickers, and tag counts for the sidebar.
-  const { projectNames, tagCounts } = useMemo(() => {
+  const { projectNames, tagCounts, locations } = useMemo(() => {
     const counts = {};
-    for (const i of items) for (const t of i.tags || []) counts[t] = (counts[t] || 0) + 1;
+    const where = new Map();
+    for (const i of items) {
+      for (const t of i.tags || []) counts[t] = (counts[t] || 0) + 1;
+      const w = where.get(i.locationDir) || { dir: i.locationDir, segments: i.location, n: 0 };
+      w.n += 1;
+      where.set(i.locationDir, w);
+    }
     return {
+      locations: nestLocations([...where.values()]),
       projectNames: [...new Set(items.map((i) => i.project).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
       tagCounts: Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
     };
   }, [items]);
+
+  // Renaming a project only changes how it's shown (an alias kept in Shelf's
+  // own config), so no files are touched. Renaming onto an existing name merges.
+  const renameProject = (from, to) =>
+    api.renameProject(from, to).then(() => {
+      refresh();
+      if (project === from) setProject(to);
+    });
 
   // Selection only ever holds items that are on screen.
   useEffect(() => {
@@ -248,10 +280,14 @@ export default function App() {
         project={project}
         tag={tag}
         tags={tagCounts}
+        location={location}
+        locations={locations}
+        onLocation={setLocation}
         route={route}
         onScope={setScope}
         onProject={setProject}
         onTag={setTag}
+        onRenameProject={renameProject}
         onAddFolder={() => setAdding(true)}
       />
       {route.name === 'settings' ? (
@@ -276,6 +312,10 @@ export default function App() {
           density={density}
           onClear={clear}
           onOpenPalette={() => setPalette(true)}
+          onLocation={(dir) => {
+            setLocation(dir);
+            setScope('all');
+          }}
           selected={selected}
           onToggle={toggle}
           onSelectAll={selectAll}
