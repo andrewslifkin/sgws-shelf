@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, External, Copy, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
+import { ChevronLeft, ChevronRight, External, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
 import { api, go, stamp, bytes, clock, initials, copyText, copyImageOf, useToast, isTyping, KIND_LABEL } from './lib.js';
 
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
@@ -284,6 +284,8 @@ function Notes({ value, onSave }) {
   );
 }
 
+const secondaryBtn = 'flex-1 min-w-0 h-9 px-2 border border-line-2 rounded-lg bg-white font-medium whitespace-nowrap hover:bg-panel';
+
 function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
   const save = (patch) => api.updateItem(item.id, patch).then(() => toast('Saved to shelf.json'), (e) => toast(e.message));
   // The link follows the version on screen, falling back to the item itself.
@@ -315,30 +317,28 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
         <div className="text-muted">{[item.project, KIND_LABEL[item.kind]].filter(Boolean).join(' · ')}</div>
       </div>
 
-      <div className="flex gap-2">
-        <button onClick={onPrimary} className="flex-1 h-9 rounded-lg bg-ink text-white font-medium flex items-center justify-center gap-2 hover:bg-black">
+      <div className="flex flex-col gap-2">
+        <button onClick={onPrimary} className="w-full h-9 px-3 rounded-lg bg-ink text-white font-medium flex items-center justify-center gap-2 whitespace-nowrap hover:bg-black">
           {primaryLabel}
           {item.kind === 'proto' && <External size={13} />}
         </button>
-        <button onClick={() => api.reveal(item.id)} className="h-9 px-3 border border-line-2 rounded-lg bg-white font-medium hover:bg-panel">
-          Reveal
-        </button>
-        {shareUrl && (
-          <button
-            onClick={() => copyText(shareUrl).then((ok) => toast(ok ? 'Link copied' : 'Couldn’t copy'))}
-            title="Copy the SharePoint link to this file"
-            className="h-9 px-3 border border-line-2 rounded-lg bg-white font-medium hover:bg-panel whitespace-nowrap"
-          >
-            Copy link
+        <div className="flex gap-2">
+          <button onClick={() => api.reveal(item.id)} className={secondaryBtn}>
+            Reveal
           </button>
-        )}
-        <button
-          onClick={() => copyText(item.path).then((ok) => toast(ok ? 'Path copied' : 'Couldn’t copy'))}
-          aria-label="Copy path"
-          className="w-9 h-9 border border-line-2 rounded-lg bg-white flex items-center justify-center hover:bg-panel"
-        >
-          <Copy size={14} />
-        </button>
+          {shareUrl && (
+            <button
+              onClick={() => copyText(shareUrl).then((ok) => toast(ok ? 'Link copied' : 'Couldn’t copy'))}
+              title="Copy the SharePoint link to this file"
+              className={secondaryBtn}
+            >
+              Copy link
+            </button>
+          )}
+          <button onClick={() => copyText(item.path).then((ok) => toast(ok ? 'Path copied' : 'Couldn’t copy'))} className={secondaryBtn}>
+            Copy path
+          </button>
+        </div>
       </div>
 
       <dl className="m-0 grid grid-cols-[84px_minmax(0,1fr)] gap-y-2.5 gap-x-3 items-baseline">
