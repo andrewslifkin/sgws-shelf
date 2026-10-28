@@ -286,6 +286,8 @@ function Notes({ value, onSave }) {
 
 function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
   const save = (patch) => api.updateItem(item.id, patch).then(() => toast('Saved to shelf.json'), (e) => toast(e.message));
+  // The link follows the version on screen, falling back to the item itself.
+  const shareUrl = (item.versions || []).find((v) => v.tag === version)?.shareUrl || item.shareUrl;
   const typeLine =
     item.kind === 'proto'
       ? item.build
@@ -321,6 +323,15 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
         <button onClick={() => api.reveal(item.id)} className="h-9 px-3 border border-line-2 rounded-lg bg-white font-medium hover:bg-panel">
           Reveal
         </button>
+        {shareUrl && (
+          <button
+            onClick={() => copyText(shareUrl).then((ok) => toast(ok ? 'Link copied' : 'Couldn’t copy'))}
+            title="Copy the SharePoint link to this file"
+            className="h-9 px-3 border border-line-2 rounded-lg bg-white font-medium hover:bg-panel whitespace-nowrap"
+          >
+            Copy link
+          </button>
+        )}
         <button
           onClick={() => copyText(item.path).then((ok) => toast(ok ? 'Path copied' : 'Couldn’t copy'))}
           aria-label="Copy path"

@@ -11,6 +11,7 @@ import { readSidecar, sidecarFor, servedDir, idFor } from './scan.js';
 import { boot, rescan, rescanAll, startWatching, removeRoot, lastIndexed, onLibraryEvent } from './library.js';
 import { enqueue, captureStatus, onCaptureEvent, thumbFile, logFile, shutdownCapture } from './capture.js';
 import { sendFile, serveDir } from './serve.js';
+import { shareUrl } from './share.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(REPO, 'dist');
@@ -57,12 +58,14 @@ function present(item) {
   // `locationDir` is the filter key; `location` is the readable path segments.
   const dir = item.path === item.root ? item.root : path.dirname(item.path);
   const rel = path.relative(item.root, dir);
+  out.shareUrl = shareUrl(item.path, getConfig().shareBase);
   out.locationDir = dir;
   out.location = [path.basename(item.root), ...(rel ? rel.split(path.sep) : [])];
   if (item.kind === 'proto') {
     out.url = itemUrl(item.id);
     out.versions = (item.versions || []).map((v, i) => ({
       ...v,
+      shareUrl: shareUrl(v.path || v.dir, getConfig().shareBase),
       dir: tildify(v.dir),
       ...(v.path ? { path: tildify(v.path) } : {}),
       url: i === 0 ? itemUrl(item.id) : itemUrl(item.id, v.tag),
