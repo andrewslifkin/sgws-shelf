@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, External, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
-import { api, go, stamp, bytes, clock, initials, copyText, copyImageOf, useToast, isTyping, kindLabel } from './lib.js';
+import { ChevronLeft, ChevronRight, PanelRight, External, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
+import { api, go, usePref, stamp, bytes, clock, initials, copyText, copyImageOf, useToast, isTyping, kindLabel } from './lib.js';
 
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
 const SEG_OFF = 'bg-transparent text-ink-3 hover:text-ink';
@@ -31,7 +31,7 @@ const VIEWPORTS = [
   { value: 'phone', label: 'Phone', hint: '390', width: '390px' },
 ];
 
-function ProtoStage({ item, viewport, version }) {
+function ProtoStage({ item, viewport, version, edit, frameRef }) {
   const [key, setKey] = useState(0);
   const v = (item.versions || []).find((x) => x.tag === version);
   const url = v ? v.url : item.url;
@@ -43,6 +43,29 @@ function ProtoStage({ item, viewport, version }) {
         <span className="w-1.5 h-1.5 rounded-full bg-focus flex-none" />
         <span className={`${mono} text-[11.5px] truncate`}>{url.replace(/^http:\/\//, '')}</span>
         <div className="flex-1" />
+        {edit.can && !edit.editing && (
+          <>
+            {edit.backup && (
+              <button onClick={edit.onRevert} title="Put back the file as it was before your last edit" className="h-7 px-2 text-[12px] text-ink-2 underline underline-offset-2">
+                Revert last edit
+              </button>
+            )}
+            <button onClick={edit.onStart} className="h-7 px-2.5 rounded-md border border-line-2 bg-white text-[12.5px] font-medium text-ink hover:bg-panel">
+              Edit text
+            </button>
+          </>
+        )}
+        {edit.editing && (
+          <>
+            <span className="text-[12px] text-ink-2 truncate">{edit.dirty ? 'Unsaved changes' : 'Click into the text to edit. Hover a block to remove it.'}</span>
+            <button onClick={edit.onCancel} disabled={edit.saving} className="h-7 px-2.5 rounded-md text-[12.5px] text-ink-2 hover:bg-black/5">
+              Cancel
+            </button>
+            <button onClick={edit.onSave} disabled={edit.saving || !edit.dirty} className="h-7 px-2.5 rounded-md bg-ink text-white text-[12.5px] font-medium disabled:opacity-40">
+              {edit.saving ? 'Saving…' : 'Save'}
+            </button>
+          </>
+        )}
         <button onClick={() => setKey((k) => k + 1)} aria-label="Reload preview" className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-black/5">
           <Reload size={14} />
         </button>
@@ -55,7 +78,14 @@ function ProtoStage({ item, viewport, version }) {
             <div className="max-w-[360px]">{item.thumb.error}</div>
           </div>
         ) : (
-          <iframe key={key + url} src={url} title={item.title} className="absolute inset-0 w-full h-full border-0" />
+          <iframe
+            key={`${key}${url}${edit.editing}${edit.rev}`}
+            ref={frameRef}
+            src={edit.editing ? `${url}?shelf-edit=1` : url}
+            onLoad={edit.editing ? edit.onFrameLoad : undefined}
+            title={item.title}
+            className="absolute inset-0 w-full h-full border-0"
+          />
         )}
       </div>
     </section>
@@ -496,16 +526,109 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
 // ---------- shell ----------
 export default function Viewer({ item, order }) {
   const [viewport, setViewport] = useState('desktop');
+  // Focus mode hides the details panel so the item gets the whole width.
+  const [focus, setFocus] = usePref('focus', false);
   const [version, setVersion] = useState(item.versions?.[0]?.tag);
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState('fit');
   const [msg, toast] = useToast();
   const mediaRef = useRef(null);
+  const frameRef = useRef(null);
+  const pending = useRef(null);
+  const [editing, setEditing] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [backup, setBackup] = useState(null);
+  const [rev, setRev] = useState(0);
+  const canEdit = item.kind === 'proto' && item.isDoc && !item.build;
+  const frameOrigin = () => {
+    const v = (item.versions || []).find((x) => x.tag === version);
+    return new URL(v ? v.url : item.url).origin;
+  };
 
   useEffect(() => {
     setVersion(item.versions?.[0]?.tag);
     setIndex(0);
+    setEditing(false);
+    setDirty(false);
   }, [item.id]);
+
+  const loadBackup = () => {
+    if (!canEdit) return setBackup(null);
+    api.editInfo(item.id, item.group ? version : undefined).then((r) => setBackup(r.backup), () => setBackup(null));
+  };
+  useEffect(loadBackup, [item.id, version, canEdit, rev]);
+
+  // Messages from the editor script running inside the document.
+  useEffect(() => {
+    if (!editing) return;
+    const onMessage = (e) => {
+      if (!frameRef.current || e.source !== frameRef.current.contentWindow || e.origin !== frameOrigin()) return;
+      const m = e.data || {};
+      if (m.type === 'shelf-edit:changed') setDirty(true);
+      else if (m.type === 'shelf-edit:save-request') save();
+      else if (m.type === 'shelf-edit:result' && pending.current) pending.current(m);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  });
+
+  const collect = () =>
+    new Promise((resolve) => {
+      pending.current = resolve;
+      frameRef.current.contentWindow.postMessage({ type: 'shelf-edit:collect' }, frameOrigin());
+      setTimeout(() => resolve({ ok: false, error: 'The document didn’t respond.' }), 5000);
+    });
+
+  const save = async () => {
+    if (saving || !dirty) return;
+    setSaving(true);
+    try {
+      const r = await collect();
+      if (!r.ok) return toast(r.error);
+      const out = await api.editDoc(item.id, { version: item.group ? version : undefined, mtime: r.mtime, edits: r.edits, deletes: r.deletes });
+      const parts = [out.edits && `${out.edits} edit${out.edits > 1 ? 's' : ''}`, out.removed && `${out.removed} removed`].filter(Boolean);
+      toast(parts.length ? `Saved · ${parts.join(', ')}` : 'No changes');
+      setEditing(false);
+      setDirty(false);
+      setRev((n) => n + 1);
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancel = () => {
+    if (dirty && !window.confirm('Discard your unsaved edits?')) return;
+    setEditing(false);
+    setDirty(false);
+  };
+
+  const revert = () => {
+    if (!window.confirm('Put the file back as it was before your last edit?')) return;
+    api.revertEdit(item.id, item.group ? version : undefined).then(
+      () => {
+        toast('Reverted');
+        setRev((n) => n + 1);
+      },
+      (e) => toast(e.message)
+    );
+  };
+
+  const edit = {
+    can: canEdit,
+    editing,
+    dirty,
+    saving,
+    backup,
+    rev,
+    onStart: () => setEditing(true),
+    onCancel: cancel,
+    onSave: save,
+    onRevert: revert,
+    onFrameLoad: () => frameRef.current?.contentWindow?.postMessage({ type: 'shelf-edit:start' }, frameOrigin()),
+  };
 
   const pos = order.indexOf(item.id);
   const prev = pos > 0 ? order[pos - 1] : null;
@@ -515,6 +638,7 @@ export default function Viewer({ item, order }) {
     const onKey = (e) => {
       if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'Escape') go('/');
+      else if (e.key === 'f' || e.key === 'F') setFocus((v) => !v);
       else if ((e.key === 'j' || e.key === 'J') && next) go(`/item/${next}`);
       else if ((e.key === 'k' || e.key === 'K') && prev) go(`/item/${prev}`);
       else if (item.kind === 'images' && e.key === 'ArrowRight') setIndex((i) => Math.min(item.images.length - 1, i + 1));
@@ -564,6 +688,15 @@ export default function Viewer({ item, order }) {
           />
         )}
         <div className="flex-1" />
+        <button
+          onClick={() => setFocus((v) => !v)}
+          aria-pressed={focus}
+          aria-label="Focus mode (F)"
+          title={focus ? 'Show details (F)' : 'Focus mode: hide details (F)'}
+          className={`w-8 h-8 border rounded-[7px] flex items-center justify-center ${focus ? 'border-ink bg-ink text-white' : 'border-line-2/80 bg-white text-ink hover:bg-panel'}`}
+        >
+          <PanelRight size={14} />
+        </button>
         <div className="flex items-center gap-1">
           {pos >= 0 && (
             <span className={`${mono} text-[11.5px] text-muted pr-1.5`}>
@@ -580,11 +713,11 @@ export default function Viewer({ item, order }) {
       </header>
 
       <div className="flex-1 flex flex-wrap">
-        {item.kind === 'proto' && <ProtoStage item={item} viewport={viewport} version={version} />}
+        {item.kind === 'proto' && <ProtoStage item={item} viewport={viewport} version={version} edit={edit} frameRef={frameRef} />}
         {item.kind === 'images' && <ImagesStage item={item} index={index} onIndex={setIndex} zoom={zoom} mediaRef={mediaRef} />}
         {item.kind === 'doc' && <DocStage item={item} />}
         {item.kind === 'video' && <VideoStage key={item.id} item={item} mediaRef={mediaRef} />}
-        <Panel item={item} version={version} onVersion={setVersion} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />
+        {!focus && <Panel item={item} version={version} onVersion={setVersion} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />}
       </div>
 
       {msg && (

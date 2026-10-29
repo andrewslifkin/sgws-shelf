@@ -74,6 +74,13 @@ export const External = (p) => (
     <path d="M6 3h7v7M13 3L5 11" />
   </Svg>
 );
+export const PanelRight = (p) => (
+  <Svg {...p}>
+    <rect x="2" y="2.5" width="12" height="11" rx="2" />
+    <path d="M10 2.5v11" />
+  </Svg>
+);
+
 export const Copy = (p) => (
   <Svg {...p}>
     <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />

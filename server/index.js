@@ -12,6 +12,7 @@ import { boot, rescan, rescanAll, startWatching, removeRoot, lastIndexed, onLibr
 import { enqueue, captureStatus, onCaptureEvent, thumbFile, logFile, shutdownCapture } from './capture.js';
 import { sendFile, serveDir } from './serve.js';
 import { shareUrl } from './share.js';
+import { patchDocument, injectEditor, backupFile, latestBackup, restoreBackup, EditError } from './editdoc.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(REPO, 'dist');
@@ -121,6 +122,17 @@ function membersOf(item) {
   if (item.group) return item.versions.map((v) => ({ kind: 'proto', path: v.path, single: v.single, mtime: v.mtime, tag: v.tag }));
   if (item.versions && item.versions.length) return null;
   return [{ kind: 'proto', path: item.path, single: !!item.single, mtime: item.mtime }];
+}
+
+// The html file a document edit applies to: the version on screen, if merged.
+function editTarget(item, tag) {
+  if (item.kind !== 'proto' || !item.isDoc || item.build) throw new EditError('Only documents can be edited.');
+  const version = tag ? (item.versions || []).find((v) => v.tag === tag) : null;
+  const served = servedDir(item, getConfig(), version ? version.tag : undefined);
+  if (!served.dir) throw new EditError('This document can’t be found.');
+  const file = path.resolve(served.dir, served.entry);
+  if (!file.startsWith(path.resolve(served.dir) + path.sep) || !fs.existsSync(file)) throw new EditError('This document can’t be found.');
+  return file;
 }
 
 function writeSidecar(item, patch) {
@@ -300,6 +312,40 @@ async function api(req, res, url) {
       rescan(item.root);
       return json(res, 200, { ok: true });
     }
+    if (a === 'items' && action === 'edit' && (m === 'GET' || m === 'POST')) {
+      try {
+        if (m === 'GET') {
+          const file = editTarget(item, url.searchParams.get('version'));
+          const b = latestBackup(file);
+          return json(res, 200, { backup: b ? { at: b.at } : null });
+        }
+        const body = await readBody(req);
+        const file = editTarget(item, body.version);
+        if (Math.abs(fs.statSync(file).mtimeMs - Number(body.mtime)) > 1) {
+          return json(res, 409, { error: 'This file changed on disk since you started editing (a sync, or another edit). Cancel and start again.' });
+        }
+        const patched = patchDocument(fs.readFileSync(file, 'utf8'), { edits: body.edits, deletes: body.deletes });
+        if (!patched.edits && !patched.removed) return json(res, 200, { edits: 0, removed: 0 });
+        backupFile(file);
+        fs.writeFileSync(file, patched.html);
+        rescan(item.root);
+        return json(res, 200, { edits: patched.edits, removed: patched.removed });
+      } catch (err) {
+        if (err instanceof EditError) return json(res, 400, { error: err.message });
+        throw err;
+      }
+    }
+    if (m === 'POST' && action === 'revert') {
+      try {
+        const body = await readBody(req);
+        restoreBackup(editTarget(item, body.version));
+        rescan(item.root);
+        return json(res, 200, { ok: true });
+      } catch (err) {
+        if (err instanceof EditError) return json(res, 400, { error: err.message });
+        throw err;
+      }
+    }
     if (m === 'POST' && action === 'star') {
       const body = await readBody(req);
       setStar(id, !!body.on);
@@ -428,6 +474,15 @@ function servePrototype(req, res, id, tag) {
   if (!served.dir) {
     res.writeHead(503, { 'content-type': 'text/plain' });
     return res.end('This prototype hasn’t been built yet.');
+  }
+  // "Edit text" loads the document with the editor script added, for documents only.
+  const reqUrl = new URL(req.url, 'http://x');
+  if (reqUrl.searchParams.has('shelf-edit') && reqUrl.pathname === '/' && item.isDoc && !item.build) {
+    const file = path.join(served.dir, served.entry);
+    const origins = [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, 'http://localhost:5173'];
+    const html = injectEditor(fs.readFileSync(file, 'utf8'), { origins, mtime: fs.statSync(file).mtimeMs });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end(html);
   }
   serveDir(req, res, served.dir, served.entry, { spaFallback: true });
 }
