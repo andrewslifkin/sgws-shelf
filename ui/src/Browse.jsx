@@ -5,6 +5,9 @@ const mono = 'font-mono';
 
 export function Thumb({ item, compact = false }) {
   const st = item.thumb.status;
+  if (item.kind === 'doc') {
+    return <span className={`${mono} absolute inset-0 flex items-center justify-center bg-subtle text-muted ${compact ? 'text-[9px]' : 'text-[13px]'}`}>{item.ext}</span>;
+  }
   if (item.thumbUrl) {
     return <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable="false" className="absolute inset-0 w-full h-full object-cover object-top" />;
   }

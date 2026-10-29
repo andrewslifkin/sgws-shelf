@@ -52,7 +52,7 @@ function present(item) {
     project: shownProject(item.project),
     displayPath: tildify(item.path),
     root: tildify(item.root),
-    thumbUrl: item.thumb.status === 'done' || item.kind === 'images' ? `/api/thumbs/${item.id}?v=${item.thumb.at || item.mtime}` : null,
+    thumbUrl: item.kind !== 'doc' && (item.thumb.status === 'done' || item.kind === 'images') ? `/api/thumbs/${item.id}?v=${item.thumb.at || item.mtime}` : null,
   };
   // The folder the item sits in, relative to the watched folder it came from.
   // `locationDir` is the filter key; `location` is the readable path segments.
@@ -127,10 +127,10 @@ function writeSidecar(item, patch) {
   const file = sidecarFor(item.kind, item.path, item.single);
   const current = readSidecar(file);
   const next = { ...current };
-  for (const key of ['title', 'project', 'author', 'notes', 'entry', 'version', 'group', 'latest']) {
-    if (key in patch) {
+  for (const key of ['title', 'project', 'author', 'notes', 'entry', 'version', 'group', 'latest', 'type']) {
+    if (key in patch && (key !== 'type' || item.kind === 'proto')) {
       const v = typeof patch[key] === 'string' ? patch[key].trim() : patch[key];
-      if (v === '' || v === null || v === false) delete next[key];
+      if (v === '' || v === null || v === false || (key === 'type' && v !== 'document' && v !== 'prototype')) delete next[key];
       else next[key] = v;
     }
   }
@@ -229,6 +229,7 @@ async function api(req, res, url) {
     const p = body.patch && typeof body.patch === 'object' ? body.patch : {};
     const patch = {};
     if ('project' in p) patch.project = p.project;
+    if ('type' in p) patch.type = p.type;
     if (Array.isArray(p.addTags)) patch.addTags = p.addTags;
     if (Array.isArray(p.removeTags)) patch.removeTags = p.removeTags;
     if (!ids.length || !Object.keys(patch).length) return json(res, 400, { error: 'Nothing to update.' });

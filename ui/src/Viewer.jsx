@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, External, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
-import { api, go, stamp, bytes, clock, initials, copyText, copyImageOf, useToast, isTyping, KIND_LABEL } from './lib.js';
+import { api, go, stamp, bytes, clock, initials, copyText, copyImageOf, useToast, isTyping, kindLabel } from './lib.js';
 
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
 const SEG_OFF = 'bg-transparent text-ink-3 hover:text-ink';
@@ -104,6 +104,18 @@ function ImagesStage({ item, index, onIndex, zoom, mediaRef }) {
 }
 
 const SPEEDS = [0.5, 1, 1.5, 2];
+
+function DocStage({ item }) {
+  return (
+    <section aria-label="Document" className="stage-dots flex-[999_1_560px] min-w-0 box-border px-8 py-6 flex items-center justify-center">
+      <div className="max-w-[420px] text-center flex flex-col items-center gap-3 text-ink-3">
+        <span className={`${mono} px-2 py-1 rounded bg-white text-ink-2 shadow-[inset_0_0_0_1px_rgba(23,23,26,0.08)]`}>{item.ext}</span>
+        <div className="text-ink font-medium">No preview for Word documents</div>
+        <div>Open it in your default app, or copy its link to share it.</div>
+      </div>
+    </section>
+  );
+}
 
 function VideoStage({ item, mediaRef }) {
   const [playing, setPlaying] = useState(false);
@@ -286,6 +298,23 @@ function Notes({ value, onSave }) {
 
 const secondaryBtn = 'flex-1 min-w-0 h-9 px-2 border border-line-2 rounded-lg bg-white font-medium whitespace-nowrap hover:bg-panel';
 
+// Whether an html file counts as a document or a prototype. Auto lets Shelf
+// guess; the guess is shown as the current answer so you can see what it chose.
+function TypeChoice({ item, onPick }) {
+  const opts = [
+    { value: '', label: 'Auto' },
+    { value: 'document', label: 'Document' },
+    { value: 'prototype', label: 'Prototype' },
+  ];
+  const cur = item.type || '';
+  return (
+    <div className="flex flex-col gap-1">
+      <Segmented label="Treat as" options={opts} value={cur} onChange={onPick} />
+      {!cur && <span className="text-[11.5px] text-muted">Shelf guesses: {item.isDoc ? 'document' : 'prototype'}</span>}
+    </div>
+  );
+}
+
 function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
   const save = (patch) => api.updateItem(item.id, patch).then(() => toast('Saved to shelf.json'), (e) => toast(e.message));
   // The link follows the version on screen, falling back to the item itself.
@@ -297,7 +326,9 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
         : 'HTML prototype'
       : item.kind === 'images'
         ? `Image set · ${item.images.length} ${item.images[0].split('.').pop().toUpperCase()}`
-        : `Video · ${item.ext}`;
+        : item.kind === 'doc'
+          ? `Word document · ${item.ext}`
+          : `Video · ${item.ext}`;
   const sizeLine = item.kind === 'video' && item.meta?.width ? `${item.meta.width}×${item.meta.height} · ${bytes(item.size)}` : `${bytes(item.size)}${item.files > 1 ? ` · ${item.files} files` : ''}`;
 
   return (
@@ -314,7 +345,7 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
             <Star size={16} filled={item.starred} />
           </button>
         </div>
-        <div className="text-muted">{[item.project, KIND_LABEL[item.kind]].filter(Boolean).join(' · ')}</div>
+        <div className="text-muted">{[item.project, kindLabel(item)].filter(Boolean).join(' · ')}</div>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -346,6 +377,14 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
         <dd className="m-0">{typeLine}</dd>
         {item.kind === 'proto' && (
           <>
+            <dt className="text-muted">Treat as</dt>
+            <dd className="m-0">
+              <TypeChoice item={item} onPick={(type) => save({ type })} />
+            </dd>
+          </>
+        )}
+        {item.kind === 'proto' && (
+          <>
             <dt className="text-muted">Entry</dt>
             <dd className={`m-0 ${mono} text-[12px]`}>{item.build ? 'npm run build' : item.entry}</dd>
           </>
@@ -367,7 +406,7 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
         </dd>
       </dl>
 
-      {item.kind !== 'images' && (
+      {(item.kind === 'proto' || item.kind === 'video') && (
         <div className="flex items-center gap-2 text-[12px] text-muted">
           {item.thumb.status === 'capturing' || item.thumb.status === 'queued' ? (
             <>
@@ -448,7 +487,7 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
       </div>
 
       <div className="mt-auto text-[11.5px] text-muted leading-relaxed">
-        Details save to <span className={mono}>{item.kind === 'video' || item.single ? item.displayPath.split('/').pop() + '.shelf.json' : 'shelf.json'}</span> next to the item, so they travel with it.
+        Details save to <span className={mono}>{item.kind === 'video' || item.kind === 'doc' || item.single ? item.displayPath.split('/').pop() + '.shelf.json' : 'shelf.json'}</span> next to the item, so they travel with it.
       </div>
     </aside>
   );
@@ -488,6 +527,8 @@ export default function Viewer({ item, order }) {
   const primary =
     item.kind === 'proto'
       ? { label: 'Open in browser', run: () => api.open(item.id, { version }) }
+      : item.kind === 'doc'
+        ? { label: 'Open', run: () => api.open(item.id) }
       : item.kind === 'images'
         ? { label: 'Copy image', run: () => copyImageOf(mediaRef.current).then((ok) => toast(ok ? 'Image copied' : 'Couldn’t copy image')) }
         : { label: 'Copy current frame', run: () => copyImageOf(mediaRef.current).then((ok) => toast(ok ? 'Frame copied' : 'Couldn’t copy frame')) };
@@ -541,6 +582,7 @@ export default function Viewer({ item, order }) {
       <div className="flex-1 flex flex-wrap">
         {item.kind === 'proto' && <ProtoStage item={item} viewport={viewport} version={version} />}
         {item.kind === 'images' && <ImagesStage item={item} index={index} onIndex={setIndex} zoom={zoom} mediaRef={mediaRef} />}
+        {item.kind === 'doc' && <DocStage item={item} />}
         {item.kind === 'video' && <VideoStage key={item.id} item={item} mediaRef={mediaRef} />}
         <Panel item={item} version={version} onVersion={setVersion} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />
       </div>

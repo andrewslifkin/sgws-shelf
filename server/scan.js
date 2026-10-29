@@ -6,6 +6,7 @@ import picomatch from 'picomatch';
 export const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif']);
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.m4v']);
 const HTML_EXT = new Set(['.html', '.htm']);
+export const DOC_EXT = new Set(['.docx']);
 const VERSION_DIR = /^v(\d+)$/i;
 const ALWAYS_SKIP = new Set(['node_modules', '.git', '.shelf', '.DS_Store']);
 const MAX_FILES = 5000;
@@ -39,9 +40,9 @@ export function readSidecar(file) {
   }
 }
 
-// Videos and single html files are files, so their sidecar sits next to them.
+// Videos, documents and single html files are files, so their sidecar sits next to them.
 export function sidecarFor(kind, abs, single = false) {
-  return kind === 'video' || single ? abs + '.shelf.json' : path.join(abs, 'shelf.json');
+  return kind === 'video' || kind === 'doc' || single ? abs + '.shelf.json' : path.join(abs, 'shelf.json');
 }
 
 function pretty(name) {
@@ -57,6 +58,40 @@ const DATE_PREFIX = /^\d{4}-\d{2}-\d{2}[\s_-]+/;
 function titleFrom(name) {
   const rest = name.replace(DATE_PREFIX, '');
   return pretty(rest.replace(/\.[^.]+$/, '') ? rest : name);
+}
+
+// Is this html a written document rather than a prototype? Order: the type
+// set in Shelf, then the `contentType` in a neighbouring <file>.meta.json, then
+// a guess: few buttons and inputs, and no more script than text.
+const CONTROLS = /<(button|input|select|textarea)\b|\sonclick=/gi;
+function looksLikeDocument(file) {
+  let html;
+  try {
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(1_000_000);
+    html = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0));
+    fs.closeSync(fd);
+  } catch {
+    return false;
+  }
+  let scripts = 0;
+  const body = html
+    .replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (_, attrs, code) => {
+      scripts += code.length + (/\ssrc=/i.test(attrs) ? 5000 : 0);
+      return ' ';
+    })
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ');
+  const controls = (body.match(CONTROLS) || []).length;
+  const text = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').length;
+  return controls < 5 && scripts <= text;
+}
+
+function isDocument(type, file, metaFile) {
+  if (type === 'document') return true;
+  if (type === 'prototype') return false;
+  const meta = readSidecar(metaFile);
+  if (typeof meta.contentType === 'string') return meta.contentType === 'document';
+  return looksLikeDocument(file);
 }
 
 function readDir(dir) {
@@ -134,6 +169,8 @@ export function scanRoot(root, cfg) {
       notes: typeof sc.notes === 'string' ? sc.notes : '',
       capture: sc.capture && typeof sc.capture === 'object' ? sc.capture : {},
       hasSidecar: fs.existsSync(sidecar),
+      type: sc.type === 'document' || sc.type === 'prototype' ? sc.type : null,
+      isDoc: kind === 'doc',
       group: typeof sc.group === 'string' && sc.group ? sc.group : null,
       latest: sc.latest === true,
     };
@@ -163,10 +200,12 @@ export function scanRoot(root, cfg) {
     if (found) {
       const v = protoVersion(dir, name, found);
       const title = VERSION_DIR.test(name) ? `${pretty(path.basename(path.dirname(dir)))} ${name}` : name;
+      const item0 = base('proto', dir, title);
       items.push({
-        ...base('proto', dir, title),
+        ...item0,
         entry: v.entry,
         build: v.build,
+        isDoc: !v.build && isDocument(item0.type, path.join(dir, v.entry), null),
         versions: [],
         mtime: v.mtime,
         size: v.size,
@@ -242,6 +281,23 @@ export function scanRoot(root, cfg) {
       });
     }
 
+    for (const e of files) {
+      if (!DOC_EXT.has(path.extname(e.name).toLowerCase()) || e.name.startsWith('~$')) continue;
+      const abs = path.join(dir, e.name);
+      let st = { mtimeMs: 0, size: 0 };
+      try {
+        st = fs.statSync(abs);
+      } catch {}
+      items.push({
+        ...base('doc', abs, e.name),
+        ext: path.extname(e.name).slice(1).toUpperCase(),
+        mtime: Math.round(st.mtimeMs),
+        size: st.size,
+        files: 1,
+        sig: `${Math.round(st.mtimeMs)}:${st.size}`,
+      });
+    }
+
     // A folder with no index.html is a bag of files: each html file in it is
     // its own prototype, served from the folder so relative assets still load.
     for (const e of files) {
@@ -251,8 +307,10 @@ export function scanRoot(root, cfg) {
       try {
         st = fs.statSync(abs);
       } catch {}
+      const item0 = base('proto', abs, e.name, true);
       items.push({
-        ...base('proto', abs, e.name, true),
+        ...item0,
+        isDoc: isDocument(item0.type, abs, abs + '.meta.json'),
         single: true,
         entry: e.name,
         build: false,

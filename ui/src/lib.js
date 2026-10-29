@@ -160,13 +160,18 @@ export const tintFor = (s) => TINTS[hash(s) % TINTS.length];
 export const dotFor = (s) => DOTS[hash(s) % DOTS.length];
 
 export function badge(item) {
+  if (item.kind === 'doc') return item.ext;
   if (item.kind === 'proto') return item.build ? 'BUILD' : 'HTML';
   if (item.kind === 'images') return `${(item.images[0] || '').split('.').pop().toUpperCase()} · ${item.images.length}`;
   const d = item.meta && item.meta.duration;
   return d ? `${item.ext} · ${clock(d)}` : item.ext;
 }
 
-export const KIND_LABEL = { proto: 'Prototype', images: 'Image set', video: 'Video' };
+export const KIND_LABEL = { proto: 'Prototype', images: 'Image set', video: 'Video', doc: 'Document' };
+export const kindLabel = (item) => (item.isDoc ? 'Document' : KIND_LABEL[item.kind]);
+
+// The type chips: documents cut across kinds (html and docx), prototypes are html that isn't one.
+export const inType = (item, type) => (type === 'doc' ? item.isDoc : type === 'proto' ? item.kind === 'proto' && !item.isDoc : item.kind === type);
 
 export async function copyText(text) {
   try {

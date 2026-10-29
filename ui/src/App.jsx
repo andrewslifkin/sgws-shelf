@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, useLibrary, useRoute, usePref, go } from './lib.js';
+import { api, useLibrary, useRoute, usePref, go, inType } from './lib.js';
 import Sidebar from './Sidebar.jsx';
 import Browse from './Browse.jsx';
 import Viewer from './Viewer.jsx';
@@ -137,11 +137,12 @@ export default function App() {
       project: (a, b) => (a.project || '~').localeCompare(b.project || '~') || b.mtime - a.mtime,
     }[sort];
     pool = [...pool].sort(by);
-    const n = (k) => (k === 'all' ? pool.length : pool.filter((i) => i.kind === k).length);
+    const n = (k) => (k === 'all' ? pool.length : pool.filter((i) => inType(i, k)).length);
     return {
-      visible: type === 'all' ? pool : pool.filter((i) => i.kind === type),
+      visible: type === 'all' ? pool : pool.filter((i) => inType(i, type)),
       chips: [
         { key: 'all', label: 'All', count: n('all') },
+        { key: 'doc', label: 'Documents', count: n('doc') },
         { key: 'proto', label: 'Prototypes', count: n('proto') },
         { key: 'images', label: 'Images', count: n('images') },
         { key: 'video', label: 'Video', count: n('video') },

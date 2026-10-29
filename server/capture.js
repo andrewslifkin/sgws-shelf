@@ -134,6 +134,7 @@ function runBuild(item, dir) {
 
 async function captureItem(item) {
   const cfg = getConfig();
+  if (item.kind === 'doc') return; // Chrome can't render these; the card shows a placeholder
   if (item.kind === 'images') {
     // The first image is the thumbnail. Nothing to render.
     setMeta(item.id, { count: item.images.length });
