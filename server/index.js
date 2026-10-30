@@ -276,7 +276,20 @@ async function api(req, res, url) {
     const group = picked.find((i) => i.group)?.group || crypto.randomBytes(5).toString('hex');
     const newest = members.reduce((a, b) => (b.mtime > a.mtime ? b : a));
     // Pin the newest now so the order doesn't hinge on file times that sync can reset.
-    for (const mem of members) writeSidecar(mem, { group, latest: mem === newest });
+    // Keep what you've set on any of them. The pinned file's own values win, then the
+    // next newest's; tags from every file are combined.
+    const read = (m) => readSidecar(sidecarFor('proto', m.path, m.single));
+    const others = members.filter((m) => m !== newest).sort((a, b) => b.mtime - a.mtime);
+    const mine = read(newest);
+    const keep = {};
+    for (const key of ['title', 'project', 'author', 'notes']) {
+      if (typeof mine[key] === 'string' && mine[key].trim()) continue;
+      const donor = others.map(read).find((sc) => typeof sc[key] === 'string' && sc[key].trim());
+      if (donor) keep[key] = donor[key];
+    }
+    const tags = others.flatMap((m) => (Array.isArray(read(m).tags) ? read(m).tags : []));
+    if (tags.length) keep.addTags = tags;
+    for (const mem of members) writeSidecar(mem, mem === newest ? { group, latest: true, ...keep } : { group, latest: false });
     rescan(picked[0].root);
     return json(res, 200, { id: idFor(`group:${group}`) });
   }

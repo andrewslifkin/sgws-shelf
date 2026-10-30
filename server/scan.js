@@ -169,6 +169,7 @@ export function scanRoot(root, cfg) {
       notes: typeof sc.notes === 'string' ? sc.notes : '',
       capture: sc.capture && typeof sc.capture === 'object' ? sc.capture : {},
       hasSidecar: fs.existsSync(sidecar),
+      titled: typeof sc.title === 'string' && sc.title.trim() !== '',
       type: sc.type === 'document' || sc.type === 'prototype' ? sc.type : null,
       isDoc: kind === 'doc',
       group: typeof sc.group === 'string' && sc.group ? sc.group : null,
@@ -365,7 +366,7 @@ function collapseGroups(items) {
         dir: m.single ? path.dirname(m.path) : m.path,
         entry: m.entry,
         build: m.build,
-        note: file,
+        note: m.titled ? m.title : file, // a title you set, else the file name
         mtime: m.mtime,
         path: m.path,
         single: !!m.single,
