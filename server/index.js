@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
+import { listHighlights, changeHighlights } from './highlights.js';
 import { loadConfig, getConfig, saveConfig } from './config.js';
 import { HOME, tildify, expandHome } from './paths.js';
 import { allItems, getItem, setStar, setThumb } from './db.js';
@@ -12,7 +13,7 @@ import { boot, rescan, rescanAll, startWatching, removeRoot, lastIndexed, onLibr
 import { enqueue, captureStatus, onCaptureEvent, thumbFile, logFile, shutdownCapture } from './capture.js';
 import { sendFile, serveDir } from './serve.js';
 import { shareUrl } from './share.js';
-import { patchDocument, injectEditor, backupFile, latestBackup, restoreBackup, EditError } from './editdoc.js';
+import { patchDocument, injectEditor, injectHighlighter, backupFile, latestBackup, restoreBackup, EditError } from './editdoc.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(REPO, 'dist');
@@ -335,6 +336,16 @@ async function api(req, res, url) {
         throw err;
       }
     }
+    if (action === 'highlights' && (m === 'GET' || m === 'POST')) {
+      try {
+        if (m === 'GET') return json(res, 200, { highlights: listHighlights(editTarget(item, url.searchParams.get('version'))) });
+        const body = await readBody(req);
+        return json(res, 200, { highlights: changeHighlights(editTarget(item, body.version), body) });
+      } catch (err) {
+        if (err instanceof EditError || err instanceof Error) return json(res, 400, { error: err.message });
+        throw err;
+      }
+    }
     if (m === 'POST' && action === 'revert') {
       try {
         const body = await readBody(req);
@@ -483,6 +494,13 @@ function servePrototype(req, res, id, tag) {
     const html = injectEditor(fs.readFileSync(file, 'utf8'), { origins, mtime: fs.statSync(file).mtimeMs });
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     return res.end(html);
+  }
+  // The Viewer shows documents with the highlighter added (?shelf-view=1).
+  if (reqUrl.searchParams.has('shelf-view') && reqUrl.pathname === '/' && item.isDoc && !item.build) {
+    const file = path.join(served.dir, served.entry);
+    const origins = [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, 'http://localhost:5173'];
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end(injectHighlighter(fs.readFileSync(file, 'utf8'), { origins }));
   }
   serveDir(req, res, served.dir, served.entry, { spaFallback: true });
 }

@@ -20,6 +20,8 @@ export const api = {
   editInfo: (id, version) => request('GET', `/api/items/${id}/edit${version ? `?version=${encodeURIComponent(version)}` : ''}`),
   editDoc: (id, body) => request('POST', `/api/items/${id}/edit`, body),
   revertEdit: (id, version) => request('POST', `/api/items/${id}/revert`, { version }),
+  highlights: (id, version) => request('GET', `/api/items/${id}/highlights${version ? `?version=${encodeURIComponent(version)}` : ''}`),
+  highlightOp: (id, body) => request('POST', `/api/items/${id}/highlights`, body),
   star: (id, on) => request('POST', `/api/items/${id}/star`, { on }),
   open: (id, extra) => request('POST', `/api/items/${id}/open`, extra || {}),
   reveal: (id, extra) => request('POST', `/api/items/${id}/reveal`, extra || {}),

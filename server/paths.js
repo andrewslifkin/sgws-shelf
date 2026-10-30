@@ -16,10 +16,11 @@ export const HOME = defaultHome();
 export const THUMBS = path.join(HOME, 'thumbs');
 export const LOGS = path.join(HOME, 'logs');
 export const BACKUPS = path.join(HOME, 'backups');
+export const HIGHLIGHTS = path.join(HOME, 'highlights');
 export const CONFIG_FILE = path.join(HOME, 'config.json');
 export const DB_FILE = path.join(HOME, 'index.db');
 
-for (const dir of [HOME, THUMBS, LOGS, BACKUPS]) fs.mkdirSync(dir, { recursive: true });
+for (const dir of [HOME, THUMBS, LOGS, BACKUPS, HIGHLIGHTS]) fs.mkdirSync(dir, { recursive: true });
 
 export function expandHome(p) {
   if (!p) return p;

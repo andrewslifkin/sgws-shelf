@@ -81,8 +81,8 @@ function ProtoStage({ item, viewport, version, edit, frameRef }) {
           <iframe
             key={`${key}${url}${edit.editing}${edit.rev}`}
             ref={frameRef}
-            src={edit.editing ? `${url}?shelf-edit=1` : url}
-            onLoad={edit.editing ? edit.onFrameLoad : undefined}
+            src={edit.editing ? `${url}?shelf-edit=1` : edit.can ? `${url}?shelf-view=1` : url}
+            onLoad={edit.editing ? edit.onFrameLoad : edit.can ? edit.onViewLoad : undefined}
             title={item.title}
             className="absolute inset-0 w-full h-full border-0"
           />
@@ -326,6 +326,8 @@ function Notes({ value, onSave }) {
   );
 }
 
+const HL_DOT = { yellow: '#f5c400', green: '#3fbf5f', blue: '#4b9bff', pink: '#f0609f' };
+
 const secondaryBtn = 'flex-1 min-w-0 h-9 px-2 border border-line-2 rounded-lg bg-white font-medium whitespace-nowrap hover:bg-panel';
 
 // Whether an html file counts as a document or a prototype. Auto lets Shelf
@@ -345,7 +347,7 @@ function TypeChoice({ item, onPick }) {
   );
 }
 
-function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
+function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast }) {
   const save = (patch) => api.updateItem(item.id, patch).then(() => toast('Saved to shelf.json'), (e) => toast(e.message));
   // The link follows the version on screen, falling back to the item itself.
   const shareUrl = (item.versions || []).find((v) => v.tag === version)?.shareUrl || item.shareUrl;
@@ -509,6 +511,33 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
         </div>
       )}
 
+      {hl && hl.list.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center pb-1">
+            <div className="flex-1 text-[12px] text-muted">Highlights · {hl.list.length}</div>
+            <button onClick={hl.onCopy} className="text-[12px] text-ink-2 underline underline-offset-2">
+              Copy highlights
+            </button>
+          </div>
+          {hl.list.map((h) => {
+            const lost = hl.placed && !hl.placed.has(h.id);
+            return (
+              <div key={h.id} className="group flex items-start gap-2 rounded-[7px] px-2 py-1.5 hover:bg-panel">
+                <span className="mt-1.5 w-2.5 h-2.5 rounded-full flex-none" style={{ background: HL_DOT[h.color] }} />
+                <button onClick={() => hl.onGo(h.id)} disabled={lost} className={`min-w-0 flex-1 text-left ${lost ? 'text-muted' : ''}`}>
+                  <span className="block line-clamp-2">“{h.exact}”</span>
+                  {h.note && <span className="block text-[12px] text-ink-2 mt-0.5">{h.note}</span>}
+                  {lost && <span className="block text-[11.5px] text-muted">Not found in the text anymore</span>}
+                </button>
+                <button onClick={() => hl.onRemove(h.id)} aria-label="Remove highlight" className="w-6 h-6 rounded-md flex items-center justify-center text-ink-3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-hover/60">
+                  <X size={11} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div className="flex flex-col gap-2">
         <label htmlFor="notes" className="text-[12px] text-muted">
           Notes
@@ -541,6 +570,11 @@ export default function Viewer({ item, order }) {
   const [backup, setBackup] = useState(null);
   const [rev, setRev] = useState(0);
   const canEdit = item.kind === 'proto' && item.isDoc && !item.build;
+  const [highlights, setHighlights] = useState([]);
+  const [placed, setPlaced] = useState(null);
+  const hlRef = useRef([]);
+  hlRef.current = highlights;
+  const hlVersion = item.group ? version : undefined;
   const frameOrigin = () => {
     const v = (item.versions || []).find((x) => x.tag === version);
     return new URL(v ? v.url : item.url).origin;
@@ -558,6 +592,52 @@ export default function Viewer({ item, order }) {
     api.editInfo(item.id, item.group ? version : undefined).then((r) => setBackup(r.backup), () => setBackup(null));
   };
   useEffect(loadBackup, [item.id, version, canEdit, rev]);
+
+  useEffect(() => {
+    setHighlights([]);
+    setPlaced(null);
+    if (!canEdit) return;
+    api.highlights(item.id, hlVersion).then((r) => setHighlights(r.highlights), () => {});
+  }, [item.id, version, canEdit]);
+
+  // Each send is numbered so a "found / not found" answer is only trusted for the list it was computed from.
+  const seq = useRef(0);
+  const sendHighlights = () => {
+    seq.current += 1;
+    setPlaced(null);
+    frameRef.current?.contentWindow?.postMessage({ type: 'shelf-hl:set', highlights: hlRef.current, seq: seq.current }, frameOrigin());
+  };
+  useEffect(() => {
+    if (!editing) sendHighlights();
+  }, [highlights]);
+
+  const changeHighlight = (body) =>
+    api.highlightOp(item.id, { version: hlVersion, ...body }).then(
+      (r) => setHighlights(r.highlights),
+      (e) => toast(e.message)
+    );
+
+  // Messages from the highlighter running inside the document while reading.
+  useEffect(() => {
+    if (editing || !canEdit) return;
+    const onMessage = (e) => {
+      if (!frameRef.current || e.source !== frameRef.current.contentWindow || e.origin !== frameOrigin()) return;
+      const m = e.data || {};
+      if (m.type === 'shelf-hl:create') changeHighlight({ op: 'add', highlight: m.highlight });
+      else if (m.type === 'shelf-hl:update') changeHighlight({ op: 'update', id: m.id, color: m.color, note: m.note });
+      else if (m.type === 'shelf-hl:remove') changeHighlight({ op: 'remove', id: m.id });
+      else if (m.type === 'shelf-hl:copy') copyText(m.text).then((ok) => toast(ok ? 'Copied' : 'Couldn’t copy'));
+      else if (m.type === 'shelf-hl:placed' && m.seq === seq.current) setPlaced(new Set(m.ids));
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  });
+
+  const goToHighlight = (id) => frameRef.current?.contentWindow?.postMessage({ type: 'shelf-hl:goto', id }, frameOrigin());
+  const copyHighlights = () => {
+    const lines = highlights.map((h) => `- “${h.exact}”${h.note ? ` — ${h.note}` : ''}`);
+    copyText(`${item.title}\n${lines.join('\n')}`).then((ok) => toast(ok ? 'Highlights copied' : 'Couldn’t copy'));
+  };
 
   // Messages from the editor script running inside the document.
   useEffect(() => {
@@ -627,6 +707,7 @@ export default function Viewer({ item, order }) {
     onCancel: cancel,
     onSave: save,
     onRevert: revert,
+    onViewLoad: () => sendHighlights(),
     onFrameLoad: () => frameRef.current?.contentWindow?.postMessage({ type: 'shelf-edit:start' }, frameOrigin()),
   };
 
@@ -717,7 +798,7 @@ export default function Viewer({ item, order }) {
         {item.kind === 'images' && <ImagesStage item={item} index={index} onIndex={setIndex} zoom={zoom} mediaRef={mediaRef} />}
         {item.kind === 'doc' && <DocStage item={item} />}
         {item.kind === 'video' && <VideoStage key={item.id} item={item} mediaRef={mediaRef} />}
-        {!focus && <Panel item={item} version={version} onVersion={setVersion} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />}
+        {!focus && <Panel item={item} version={version} onVersion={setVersion} hl={canEdit && { list: highlights, placed, onGo: goToHighlight, onRemove: (id) => changeHighlight({ op: 'remove', id }), onCopy: copyHighlights }} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />}
       </div>
 
       {msg && (

@@ -98,16 +98,21 @@ export function patchDocument(html, { edits = [], deletes = [] }) {
   return { html: out, edits: live.filter((o) => !o.remove).length, removed: live.filter((o) => o.remove).length };
 }
 
-// ---------- the editor script, added to the page only while editing ----------
-const CLIENT = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'editor-client.js'), 'utf8');
+// ---------- scripts added to a page only while Shelf is showing it ----------
+const here = path.dirname(fileURLToPath(import.meta.url));
+const EDITOR = fs.readFileSync(path.join(here, 'editor-client.js'), 'utf8');
+const HIGHLIGHTER = fs.readFileSync(path.join(here, 'highlighter-client.js'), 'utf8');
 
-export function injectEditor(html, config) {
+function inject(html, globalName, config, source) {
   const json = JSON.stringify(config).replace(/</g, '\\u003c');
   // Goes right before </body> with no added whitespace, so text positions are unchanged.
-  const tag = `<script data-shelf-ui>window.__SHELF_EDIT__=${json}</script><script data-shelf-ui>${CLIENT.replace(/<\/script/gi, '<\\/script')}</script>`;
+  const tag = `<script data-shelf-ui>window.${globalName}=${json}</script><script data-shelf-ui>${source.replace(/<\/script/gi, '<\\/script')}</script>`;
   const at = html.search(/<\/body\s*>(?![\s\S]*<\/body\s*>)/i);
   return at === -1 ? html + tag : html.slice(0, at) + tag + html.slice(at);
 }
+
+export const injectEditor = (html, config) => inject(html, '__SHELF_EDIT__', config, EDITOR);
+export const injectHighlighter = (html, config) => inject(html, '__SHELF_HL__', config, HIGHLIGHTER);
 
 // ---------- backups: kept in Shelf's data folder, not next to your work ----------
 const backupDir = (file) => path.join(BACKUPS, idFor(file));
