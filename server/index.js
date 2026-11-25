@@ -3,17 +3,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import crypto from 'node:crypto';
-import { listHighlights, changeHighlights } from './highlights.js';
 import { loadConfig, getConfig, saveConfig } from './config.js';
 import { HOME, tildify, expandHome } from './paths.js';
 import { allItems, getItem, setStar, setThumb } from './db.js';
-import { readSidecar, sidecarFor, servedDir, idFor } from './scan.js';
+import { servedDir, idFor } from './scan.js';
+import { writeSidecar, mergeItems, changeVersions, sidecarName, SidecarError } from './sidecar.js';
 import { boot, rescan, rescanAll, startWatching, removeRoot, lastIndexed, onLibraryEvent } from './library.js';
 import { enqueue, captureStatus, onCaptureEvent, thumbFile, logFile, shutdownCapture } from './capture.js';
 import { sendFile, serveDir } from './serve.js';
 import { shareUrl } from './share.js';
-import { patchDocument, injectEditor, injectHighlighter, backupFile, latestBackup, restoreBackup, EditError } from './editdoc.js';
+import { sessionPage, uiOrigins, editInfo, saveEdits, revertEdit, documentHighlights, changeDocumentHighlights } from './docsession.js';
+import { EditError } from './editdoc.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(REPO, 'dist');
@@ -53,6 +53,7 @@ function present(item) {
     ...item,
     project: shownProject(item.project),
     displayPath: tildify(item.path),
+    sidecarName: sidecarName(item),
     root: tildify(item.root),
     thumbUrl: item.kind !== 'doc' && (item.thumb.status === 'done' || item.kind === 'images') ? `/api/thumbs/${item.id}?v=${item.thumb.at || item.mtime}` : null,
   };
@@ -116,55 +117,6 @@ function pickFolder() {
   });
 }
 
-// The files behind an item as version members: a plain prototype is one, a
-// merged item is each of its versions. Folder-style `v1`/`v2` items have none.
-function membersOf(item) {
-  if (item.kind !== 'proto') return null;
-  if (item.group) return item.versions.map((v) => ({ kind: 'proto', path: v.path, single: v.single, mtime: v.mtime, tag: v.tag }));
-  if (item.versions && item.versions.length) return null;
-  return [{ kind: 'proto', path: item.path, single: !!item.single, mtime: item.mtime }];
-}
-
-// The html file a document edit applies to: the version on screen, if merged.
-function editTarget(item, tag) {
-  if (item.kind !== 'proto' || !item.isDoc || item.build) throw new EditError('Only documents can be edited.');
-  const version = tag ? (item.versions || []).find((v) => v.tag === tag) : null;
-  const served = servedDir(item, getConfig(), version ? version.tag : undefined);
-  if (!served.dir) throw new EditError('This document can’t be found.');
-  const file = path.resolve(served.dir, served.entry);
-  if (!file.startsWith(path.resolve(served.dir) + path.sep) || !fs.existsSync(file)) throw new EditError('This document can’t be found.');
-  return file;
-}
-
-function writeSidecar(item, patch) {
-  const file = sidecarFor(item.kind, item.path, item.single);
-  const current = readSidecar(file);
-  const next = { ...current };
-  for (const key of ['title', 'project', 'author', 'notes', 'entry', 'version', 'group', 'latest', 'type']) {
-    if (key in patch && (key !== 'type' || item.kind === 'proto')) {
-      const v = typeof patch[key] === 'string' ? patch[key].trim() : patch[key];
-      if (v === '' || v === null || v === false || (key === 'type' && v !== 'document' && v !== 'prototype')) delete next[key];
-      else next[key] = v;
-    }
-  }
-  // `tags` replaces the list; `addTags` / `removeTags` change it relative to
-  // what each item already has (used by bulk edits).
-  const clean = (list) => [...new Set(list.map((t) => String(t).trim()).filter(Boolean))];
-  let tags = Array.isArray(patch.tags) ? clean(patch.tags) : Array.isArray(current.tags) ? clean(current.tags) : [];
-  if (Array.isArray(patch.addTags)) tags = clean([...tags, ...patch.addTags]);
-  if (Array.isArray(patch.removeTags)) {
-    const drop = new Set(clean(patch.removeTags));
-    tags = tags.filter((t) => !drop.has(t));
-  }
-  if (Array.isArray(patch.tags) || Array.isArray(patch.addTags) || Array.isArray(patch.removeTags)) {
-    if (tags.length) next.tags = tags;
-    else delete next.tags;
-  }
-  // Don't create an empty sidecar just to say "nothing to remember".
-  if (!Object.keys(next).length && !fs.existsSync(file)) return;
-  fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n');
-}
-
 function status() {
   return { capture: captureStatus(), lastIndexed: lastIndexed() };
 }
@@ -188,8 +140,7 @@ function allowed(req) {
   if (host !== `localhost:${PORT}` && host !== `127.0.0.1:${PORT}`) return false;
   if (req.method === 'GET' || req.method === 'HEAD') return true;
   const origin = req.headers.origin;
-  const ok = [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, 'http://localhost:5173'];
-  if (origin && !ok.includes(origin)) return false;
+  if (origin && !uiOrigins(PORT).includes(origin)) return false;
   return req.headers['x-shelf'] === '1';
 }
 
@@ -269,27 +220,7 @@ async function api(req, res, url) {
     const body = await readBody(req);
     const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String))] : [];
     const picked = ids.map(getItem);
-    if (picked.length < 2 || picked.some((i) => !i)) return json(res, 400, { error: 'Pick at least two items to merge.' });
-    if (picked.some((i) => !membersOf(i))) return json(res, 400, { error: 'Only prototypes can be merged, and not ones already grouped by v1, v2 folders.' });
-    if (new Set(picked.map((i) => i.root)).size > 1) return json(res, 400, { error: 'Items must come from the same watched folder.' });
-    const members = picked.flatMap(membersOf);
-    const group = picked.find((i) => i.group)?.group || crypto.randomBytes(5).toString('hex');
-    const newest = members.reduce((a, b) => (b.mtime > a.mtime ? b : a));
-    // Pin the newest now so the order doesn't hinge on file times that sync can reset.
-    // Keep what you've set on any of them. The pinned file's own values win, then the
-    // next newest's; tags from every file are combined.
-    const read = (m) => readSidecar(sidecarFor('proto', m.path, m.single));
-    const others = members.filter((m) => m !== newest).sort((a, b) => b.mtime - a.mtime);
-    const mine = read(newest);
-    const keep = {};
-    for (const key of ['title', 'project', 'author', 'notes']) {
-      if (typeof mine[key] === 'string' && mine[key].trim()) continue;
-      const donor = others.map(read).find((sc) => typeof sc[key] === 'string' && sc[key].trim());
-      if (donor) keep[key] = donor[key];
-    }
-    const tags = others.flatMap((m) => (Array.isArray(read(m).tags) ? read(m).tags : []));
-    if (tags.length) keep.addTags = tags;
-    for (const mem of members) writeSidecar(mem, mem === newest ? { group, latest: true, ...keep } : { group, latest: false });
+    const group = mergeItems(picked);
     rescan(picked[0].root);
     return json(res, 200, { id: idFor(`group:${group}`) });
   }
@@ -312,63 +243,22 @@ async function api(req, res, url) {
     }
     if (m === 'POST' && action === 'versions') {
       const body = await readBody(req);
-      if (!item.group) return json(res, 400, { error: 'This item isn’t a merged group.' });
-      const members = membersOf(item);
-      if (body.op === 'unmerge') {
-        for (const mem of members) writeSidecar(mem, { group: null, latest: false });
-      } else if (body.op === 'pin') {
-        const pick = members.find((mem) => mem.tag === body.tag);
-        if (!pick) return json(res, 400, { error: 'No such version.' });
-        for (const mem of members) writeSidecar(mem, { latest: mem === pick });
-      } else {
-        return json(res, 400, { error: 'Unknown operation.' });
-      }
+      changeVersions(item, body.op, body.tag);
       rescan(item.root);
       return json(res, 200, { ok: true });
     }
-    if (a === 'items' && action === 'edit' && (m === 'GET' || m === 'POST')) {
-      try {
-        if (m === 'GET') {
-          const file = editTarget(item, url.searchParams.get('version'));
-          const b = latestBackup(file);
-          return json(res, 200, { backup: b ? { at: b.at } : null });
-        }
-        const body = await readBody(req);
-        const file = editTarget(item, body.version);
-        if (Math.abs(fs.statSync(file).mtimeMs - Number(body.mtime)) > 1) {
-          return json(res, 409, { error: 'This file changed on disk since you started editing (a sync, or another edit). Cancel and start again.' });
-        }
-        const patched = patchDocument(fs.readFileSync(file, 'utf8'), { edits: body.edits, deletes: body.deletes });
-        if (!patched.edits && !patched.removed) return json(res, 200, { edits: 0, removed: 0 });
-        backupFile(file);
-        fs.writeFileSync(file, patched.html);
-        rescan(item.root);
-        return json(res, 200, { edits: patched.edits, removed: patched.removed });
-      } catch (err) {
-        if (err instanceof EditError) return json(res, 400, { error: err.message });
-        throw err;
-      }
+    if (a === 'items' && action === 'edit' && m === 'GET') return json(res, 200, editInfo(item, url.searchParams.get('version'), getConfig()));
+    if (a === 'items' && action === 'edit' && m === 'POST') {
+      const result = saveEdits(item, await readBody(req), getConfig());
+      if (result.edits || result.removed) rescan(item.root);
+      return json(res, 200, result);
     }
-    if (action === 'highlights' && (m === 'GET' || m === 'POST')) {
-      try {
-        if (m === 'GET') return json(res, 200, { highlights: listHighlights(editTarget(item, url.searchParams.get('version'))) });
-        const body = await readBody(req);
-        return json(res, 200, { highlights: changeHighlights(editTarget(item, body.version), body) });
-      } catch (err) {
-        if (err instanceof EditError || err instanceof Error) return json(res, 400, { error: err.message });
-        throw err;
-      }
-    }
+    if (action === 'highlights' && m === 'GET') return json(res, 200, { highlights: documentHighlights(item, url.searchParams.get('version'), getConfig()) });
+    if (action === 'highlights' && m === 'POST') return json(res, 200, { highlights: changeDocumentHighlights(item, await readBody(req), getConfig()) });
     if (m === 'POST' && action === 'revert') {
-      try {
-        const body = await readBody(req);
-        restoreBackup(editTarget(item, body.version));
-        rescan(item.root);
-        return json(res, 200, { ok: true });
-      } catch (err) {
-        if (err instanceof EditError) return json(res, 400, { error: err.message });
-        throw err;
-      }
+      revertEdit(item, (await readBody(req)).version, getConfig());
+      rescan(item.root);
+      return json(res, 200, { ok: true });
     }
     if (m === 'POST' && action === 'star') {
       const body = await readBody(req);
@@ -499,21 +389,11 @@ function servePrototype(req, res, id, tag) {
     res.writeHead(503, { 'content-type': 'text/plain' });
     return res.end('This prototype hasn’t been built yet.');
   }
-  // "Edit text" loads the document with the editor script added, for documents only.
-  const reqUrl = new URL(req.url, 'http://x');
-  if (reqUrl.searchParams.has('shelf-edit') && reqUrl.pathname === '/' && item.isDoc && !item.build) {
-    const file = path.join(served.dir, served.entry);
-    const origins = [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, 'http://localhost:5173'];
-    const html = injectEditor(fs.readFileSync(file, 'utf8'), { origins, mtime: fs.statSync(file).mtimeMs });
+  // Documents viewed or edited in Shelf get a session script added (never written to the file).
+  const page = sessionPage(item, served, new URL(req.url, 'http://x'), PORT);
+  if (page !== null) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(html);
-  }
-  // The Viewer shows documents with the highlighter added (?shelf-view=1).
-  if (reqUrl.searchParams.has('shelf-view') && reqUrl.pathname === '/' && item.isDoc && !item.build) {
-    const file = path.join(served.dir, served.entry);
-    const origins = [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, 'http://localhost:5173'];
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(injectHighlighter(fs.readFileSync(file, 'utf8'), { origins }));
+    return res.end(page);
   }
   serveDir(req, res, served.dir, served.entry, { spaFallback: true });
 }
@@ -536,6 +416,7 @@ async function handle(req, res) {
     }
     return serveDir(req, res, DIST, 'index.html', { spaFallback: true });
   } catch (err) {
+    if ((err instanceof SidecarError || err instanceof EditError) && !res.headersSent) return json(res, err.status || 400, { error: err.message });
     console.error('[shelf]', err);
     if (!res.headersSent) json(res, 500, { error: String(err.message || err) });
     else res.end();
@@ -567,3 +448,5 @@ async function shutdown() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+// A failure in one background task (a watcher event, a capture) shouldn't take the library down.
+process.on('unhandledRejection', (err) => console.error('[shelf] unhandled rejection:', err));

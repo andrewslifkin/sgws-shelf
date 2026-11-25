@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import picomatch from 'picomatch';
+import { readSidecar, sidecarFor, parseSidecar } from './sidecar.js';
 
 export const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif']);
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.m4v']);
@@ -29,20 +30,6 @@ export function makeIgnore(patterns = []) {
     const r = toPosix(rel);
     return rules.some((rule) => (!rule.dirOnly || isDir) && (rule.test(r) || rule.test(r + '/')));
   };
-}
-
-export function readSidecar(file) {
-  try {
-    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return data && typeof data === 'object' ? data : {};
-  } catch {
-    return {};
-  }
-}
-
-// Videos, documents and single html files are files, so their sidecar sits next to them.
-export function sidecarFor(kind, abs, single = false) {
-  return kind === 'video' || kind === 'doc' || single ? abs + '.shelf.json' : path.join(abs, 'shelf.json');
 }
 
 function pretty(name) {
@@ -155,7 +142,7 @@ export function scanRoot(root, cfg) {
     const rel = path.relative(root, abs);
     const segs = rel ? rel.split(path.sep) : [];
     const sidecar = sidecarFor(kind, abs, single);
-    const sc = readSidecar(sidecar);
+    const sc = parseSidecar(readSidecar(sidecar));
     return {
       id: idFor(abs),
       kind,
@@ -164,16 +151,16 @@ export function scanRoot(root, cfg) {
       rel: toPosix(rel || path.basename(abs)),
       title: sc.title || titleFrom(name),
       project: sc.project || (segs.length > 1 ? pretty(segs[0]) : null),
-      author: sc.author || null,
-      tags: Array.isArray(sc.tags) ? sc.tags.map(String) : [],
-      notes: typeof sc.notes === 'string' ? sc.notes : '',
-      capture: sc.capture && typeof sc.capture === 'object' ? sc.capture : {},
+      author: sc.author,
+      tags: sc.tags,
+      notes: sc.notes,
+      capture: sc.capture,
       hasSidecar: fs.existsSync(sidecar),
-      titled: typeof sc.title === 'string' && sc.title.trim() !== '',
-      type: sc.type === 'document' || sc.type === 'prototype' ? sc.type : null,
+      titled: sc.titled,
+      type: sc.type,
       isDoc: kind === 'doc',
-      group: typeof sc.group === 'string' && sc.group ? sc.group : null,
-      latest: sc.latest === true,
+      group: sc.group,
+      latest: sc.latest,
     };
   };
 

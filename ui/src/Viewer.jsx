@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, PanelRight, External, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
 import { api, go, usePref, stamp, bytes, clock, initials, copyText, copyImageOf, useToast, isTyping, kindLabel } from './lib.js';
+import { useDocumentSession } from './useDocumentSession.js';
 
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
 const SEG_OFF = 'bg-transparent text-ink-3 hover:text-ink';
@@ -546,7 +547,7 @@ function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast })
       </div>
 
       <div className="mt-auto text-[11.5px] text-muted leading-relaxed">
-        Details save to <span className={mono}>{item.kind === 'video' || item.kind === 'doc' || item.single ? item.displayPath.split('/').pop() + '.shelf.json' : 'shelf.json'}</span> next to the item, so they travel with it.
+        Details save to <span className={mono}>{item.sidecarName}</span> next to the item, so they travel with it.
       </div>
     </aside>
   );
@@ -563,153 +564,12 @@ export default function Viewer({ item, order }) {
   const [msg, toast] = useToast();
   const mediaRef = useRef(null);
   const frameRef = useRef(null);
-  const pending = useRef(null);
-  const [editing, setEditing] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [backup, setBackup] = useState(null);
-  const [rev, setRev] = useState(0);
-  const canEdit = item.kind === 'proto' && item.isDoc && !item.build;
-  const [highlights, setHighlights] = useState([]);
-  const [placed, setPlaced] = useState(null);
-  const hlRef = useRef([]);
-  hlRef.current = highlights;
-  const hlVersion = item.group ? version : undefined;
-  const frameOrigin = () => {
-    const v = (item.versions || []).find((x) => x.tag === version);
-    return new URL(v ? v.url : item.url).origin;
-  };
+  const { edit, hl } = useDocumentSession({ item, version, frameRef, toast });
 
   useEffect(() => {
     setVersion(item.versions?.[0]?.tag);
     setIndex(0);
-    setEditing(false);
-    setDirty(false);
   }, [item.id]);
-
-  const loadBackup = () => {
-    if (!canEdit) return setBackup(null);
-    api.editInfo(item.id, item.group ? version : undefined).then((r) => setBackup(r.backup), () => setBackup(null));
-  };
-  useEffect(loadBackup, [item.id, version, canEdit, rev]);
-
-  useEffect(() => {
-    setHighlights([]);
-    setPlaced(null);
-    if (!canEdit) return;
-    api.highlights(item.id, hlVersion).then((r) => setHighlights(r.highlights), () => {});
-  }, [item.id, version, canEdit]);
-
-  // Each send is numbered so a "found / not found" answer is only trusted for the list it was computed from.
-  const seq = useRef(0);
-  const sendHighlights = () => {
-    seq.current += 1;
-    setPlaced(null);
-    frameRef.current?.contentWindow?.postMessage({ type: 'shelf-hl:set', highlights: hlRef.current, seq: seq.current }, frameOrigin());
-  };
-  useEffect(() => {
-    if (!editing) sendHighlights();
-  }, [highlights]);
-
-  const changeHighlight = (body) =>
-    api.highlightOp(item.id, { version: hlVersion, ...body }).then(
-      (r) => setHighlights(r.highlights),
-      (e) => toast(e.message)
-    );
-
-  // Messages from the highlighter running inside the document while reading.
-  useEffect(() => {
-    if (editing || !canEdit) return;
-    const onMessage = (e) => {
-      if (!frameRef.current || e.source !== frameRef.current.contentWindow || e.origin !== frameOrigin()) return;
-      const m = e.data || {};
-      if (m.type === 'shelf-hl:create') changeHighlight({ op: 'add', highlight: m.highlight });
-      else if (m.type === 'shelf-hl:update') changeHighlight({ op: 'update', id: m.id, color: m.color, note: m.note });
-      else if (m.type === 'shelf-hl:remove') changeHighlight({ op: 'remove', id: m.id });
-      else if (m.type === 'shelf-hl:copy') copyText(m.text).then((ok) => toast(ok ? 'Copied' : 'Couldn’t copy'));
-      else if (m.type === 'shelf-hl:placed' && m.seq === seq.current) setPlaced(new Set(m.ids));
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  });
-
-  const goToHighlight = (id) => frameRef.current?.contentWindow?.postMessage({ type: 'shelf-hl:goto', id }, frameOrigin());
-  const copyHighlights = () => {
-    const lines = highlights.map((h) => `- “${h.exact}”${h.note ? ` — ${h.note}` : ''}`);
-    copyText(`${item.title}\n${lines.join('\n')}`).then((ok) => toast(ok ? 'Highlights copied' : 'Couldn’t copy'));
-  };
-
-  // Messages from the editor script running inside the document.
-  useEffect(() => {
-    if (!editing) return;
-    const onMessage = (e) => {
-      if (!frameRef.current || e.source !== frameRef.current.contentWindow || e.origin !== frameOrigin()) return;
-      const m = e.data || {};
-      if (m.type === 'shelf-edit:changed') setDirty(true);
-      else if (m.type === 'shelf-edit:save-request') save();
-      else if (m.type === 'shelf-edit:result' && pending.current) pending.current(m);
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  });
-
-  const collect = () =>
-    new Promise((resolve) => {
-      pending.current = resolve;
-      frameRef.current.contentWindow.postMessage({ type: 'shelf-edit:collect' }, frameOrigin());
-      setTimeout(() => resolve({ ok: false, error: 'The document didn’t respond.' }), 5000);
-    });
-
-  const save = async () => {
-    if (saving || !dirty) return;
-    setSaving(true);
-    try {
-      const r = await collect();
-      if (!r.ok) return toast(r.error);
-      const out = await api.editDoc(item.id, { version: item.group ? version : undefined, mtime: r.mtime, edits: r.edits, deletes: r.deletes });
-      const parts = [out.edits && `${out.edits} edit${out.edits > 1 ? 's' : ''}`, out.removed && `${out.removed} removed`].filter(Boolean);
-      toast(parts.length ? `Saved · ${parts.join(', ')}` : 'No changes');
-      setEditing(false);
-      setDirty(false);
-      setRev((n) => n + 1);
-    } catch (e) {
-      toast(e.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const cancel = () => {
-    if (dirty && !window.confirm('Discard your unsaved edits?')) return;
-    setEditing(false);
-    setDirty(false);
-  };
-
-  const revert = () => {
-    if (!window.confirm('Put the file back as it was before your last edit?')) return;
-    api.revertEdit(item.id, item.group ? version : undefined).then(
-      () => {
-        toast('Reverted');
-        setRev((n) => n + 1);
-      },
-      (e) => toast(e.message)
-    );
-  };
-
-  const edit = {
-    can: canEdit,
-    editing,
-    dirty,
-    saving,
-    backup,
-    rev,
-    onStart: () => setEditing(true),
-    onCancel: cancel,
-    onSave: save,
-    onRevert: revert,
-    onViewLoad: () => sendHighlights(),
-    onFrameLoad: () => frameRef.current?.contentWindow?.postMessage({ type: 'shelf-edit:start' }, frameOrigin()),
-  };
 
   const pos = order.indexOf(item.id);
   const prev = pos > 0 ? order[pos - 1] : null;
@@ -798,7 +658,7 @@ export default function Viewer({ item, order }) {
         {item.kind === 'images' && <ImagesStage item={item} index={index} onIndex={setIndex} zoom={zoom} mediaRef={mediaRef} />}
         {item.kind === 'doc' && <DocStage item={item} />}
         {item.kind === 'video' && <VideoStage key={item.id} item={item} mediaRef={mediaRef} />}
-        {!focus && <Panel item={item} version={version} onVersion={setVersion} hl={canEdit && { list: highlights, placed, onGo: goToHighlight, onRemove: (id) => changeHighlight({ op: 'remove', id }), onCopy: copyHighlights }} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />}
+        {!focus && <Panel item={item} version={version} onVersion={setVersion} hl={hl} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />}
       </div>
 
       {msg && (
