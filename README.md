@@ -6,15 +6,15 @@ Everything stays on your machine. The server only listens on `127.0.0.1`, fonts 
 
 ## Requirements
 
-- macOS (Linux works, minus Reveal in Finder and the folder picker)
-- Node 22.13 or newer (`node -v`)
+- macOS (Linux works, minus Reveal in Finder and the folder picker). Windows isn't supported.
+- Node 22.13 or newer (`node -v`). Shelf uses Node's built-in SQLite, so older versions can't run it, and `npm install` stops with a clear message if yours is too old.
 - Google Chrome, installed normally. Shelf drives it headless for thumbnails, so there's no separate browser download.
 
 ## Setup
 
 ```sh
-git clone https://github.com/andrewslifkin/sgws-shelf.git
-cd sgws-shelf
+git clone https://github.com/sgwshub/design-dev-shelf.git
+cd design-dev-shelf
 npm install
 npm start
 ```
@@ -22,6 +22,17 @@ npm start
 Open http://localhost:4100. Click **Try the examples** to see it working, or **Choose folder…** to add your own.
 
 `npm install` only pulls packages from the npm registry. Nothing in it compiles native code or downloads binaries from GitHub.
+
+### Updating
+
+```sh
+git pull
+npm install
+npm run build
+npm run agent:install     # only if you use the launch agent; it restarts Shelf on the new code
+```
+
+Your folders, stars and thumbnails are untouched by an update.
 
 ### Keep it running
 
@@ -63,6 +74,7 @@ Each teammate runs their own Shelf against the same synced folder. `shelf.json` 
 | Sibling folders `v1/`, `v2/`… under one parent | One prototype with versions, newest first |
 | Images (png, jpg, webp, gif, avif) in one folder | One image set |
 | A video (mp4, mov, webm, m4v) | One item per file |
+| A Word file (`.docx`) | One document item. There's no preview; open it or copy its link |
 
 A prototype folder isn't searched any deeper. Ignore patterns (Settings) skip folders and files anywhere.
 
@@ -74,7 +86,7 @@ Optional. Without one, Shelf uses the folder name as the title and the first fol
 {
   "title": "Checkout v3",
   "project": "Storefront",
-  "author": "Andrew",
+  "author": "Sam",
   "tags": ["cart", "mvp"],
   "notes": "New quantity stepper",
   "entry": "prototype.html",
@@ -98,6 +110,23 @@ Optional. Without one, Shelf uses the folder name as the title and the first fol
 - **Rename a project:** hover it in the sidebar and click the pencil. Renaming to a name that already exists offers to merge. This is an alias kept in `config.json` on your Mac (`projectAliases`), so no files change, new files in the same folder show under the new name, and teammates still see the original. Rename it back to remove the alias.
 
 A project you set overrides the one Shelf derives from the folder name, so you can regroup items without moving files. Everything saves to `shelf.json`, so teammates see it too.
+
+## Documents: highlights and text edits
+
+An `.html` file that is mostly text (few buttons and inputs, little script) is treated as a **document** instead of a prototype. You can force either way with `"type": "document"` or `"type": "prototype"` in its `shelf.json`, or by changing the type in the item's side panel.
+
+In the viewer, a document gets two extras:
+
+- **Highlights.** Select text to highlight it in a colour and add a note. Highlights are private to your Mac, stored in Shelf's data folder and never written into the file. They re-anchor by the text they cover, so they survive edits; ones whose text is gone are listed as not found.
+- **Edit text.** Fix typos in place. Shelf changes only the text you edited and leaves the rest of the file byte-for-byte as it was. It refuses rather than guess if the file doesn't line up, or if it changed on disk since you started (for example a OneDrive sync). Each save first copies the file into `backups/` in Shelf's data folder (the last 10 are kept), and **Revert last edit** puts the newest one back.
+
+Editing changes your real file, so on a shared OneDrive folder your teammates receive the edit.
+
+## Versions of the same work
+
+Tick two or more prototypes and use **Merge as versions** to fold them into one item. The newest becomes the latest. Open the item to switch between versions, **Pin as latest** on another, or **Unmerge**. Details you'd set on any of the files are kept, and tags are combined. Merging writes a `group` id into each file's `shelf.json`, so teammates see the same grouping. Files must be in the same watched folder.
+
+(Folders named `v1/`, `v2/`… are grouped automatically, as above.)
 
 ## Build before capture
 
@@ -151,9 +180,14 @@ npm run dev       # server, restarts on changes in server/
 npm run dev:ui    # Vite on :5173 with hot reload, proxies /api to :4100
 ```
 
+```sh
+npm test          # starts a throwaway server and checks the API end to end; needs no Chrome
+```
+
 ```
 server/   Node: scanner, SQLite index, watcher, capture queue, API
 ui/       React + Tailwind
+test/     End-to-end checks (node:test)
 examples/ Sample prototypes, images and a recording
 scripts/  Launch agent installer
 ```
@@ -163,4 +197,6 @@ scripts/  Launch agent installer
 - **"Could not start Chrome"**: install Google Chrome, or set `chrome.executablePath` in `config.json`.
 - **A build fails**: open the build log from the card or the viewer. If it fails because it needs packages, run `npm install` in that folder yourself.
 - **Port in use**: set `SHELF_PORT=4200` or change `port` in `config.json`.
+- **Thumbnails say "Could not start Chrome"**: everything else still works. Install Chrome or set the path, then use Settings → Rebuild and re-capture.
+- **`npm install` complains about the Node version**: update Node to 22.13 or newer.
 - **Something looks out of date**: Settings → Rebuild and re-capture. The index is a cache. Your folders are the source of truth.

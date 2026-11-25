@@ -13,6 +13,7 @@
     "build": "vite build",
     "dev": "node --disable-warning=ExperimentalWarning --watch-path=server server/index.js",
     "dev:ui": "vite",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "agent:install": "node scripts/agent.js install",
     "agent:uninstall": "node scripts/agent.js uninstall"
   },

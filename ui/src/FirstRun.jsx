@@ -67,7 +67,7 @@ export default function FirstRun({ config, onAddFolder, refresh }) {
           <pre className={`flex-[1_1_280px] m-0 px-4 py-3.5 rounded-lg bg-ground ${mono} text-[12px] leading-[1.6] text-ink-2 overflow-x-auto`}>{`{
   "title": "Checkout v3",
   "project": "Storefront",
-  "author": "Andrew",
+  "author": "Sam",
   "tags": ["cart", "mvp"],
   "notes": "New quantity stepper",
   "capture": { "settle": 800 }
