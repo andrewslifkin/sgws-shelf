@@ -1,7 +1,7 @@
 // The library view: pure functions from ui/src/view.js, no DOM or React.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isRecent, searchItems, filterLibrary, libraryCounts, nestLocations } from '../ui/src/view.js';
+import { isRecent, searchItems, filterLibrary, libraryCounts, nestLocations, libraryHeading, toggleSelection, pruneSelection } from '../ui/src/view.js';
 
 const NOW = 1_800_000_000_000;
 const DAY = 86400000;
@@ -121,4 +121,44 @@ test('the grid and ⌘K find the same items for the same text', () => {
     const palette = searchItems(lib, q).map((i) => i.title).sort();
     assert.deepEqual(palette, grid, q);
   }
+});
+
+const ids = ['a', 'b', 'c', 'd', 'e'];
+const sel = (...x) => new Set(x);
+
+test('toggleSelection flips one id and never mutates its input', () => {
+  const before = sel('a');
+  assert.deepEqual([...toggleSelection(before, ids, null, 'b')], ['a', 'b']);
+  assert.deepEqual([...toggleSelection(before, ids, null, 'a')], []);
+  assert.deepEqual([...before], ['a']);
+});
+
+test('a range click sets the span to the clicked id’s new state, in either direction', () => {
+  assert.deepEqual([...toggleSelection(sel(), ids, 'b', 'd', true)].sort(), ['b', 'c', 'd'], 'selecting forward');
+  assert.deepEqual([...toggleSelection(sel(), ids, 'd', 'b', true)].sort(), ['b', 'c', 'd'], 'selecting backward');
+  assert.deepEqual([...toggleSelection(sel('a', 'b', 'c', 'd'), ids, 'b', 'd', true)], ['a'], 'deselecting a span when the target was on');
+  assert.deepEqual([...toggleSelection(sel('a'), ids, 'a', 'a', true)], [], 'a range from an id to itself is one flip');
+});
+
+test('a range with no usable anchor is a single flip', () => {
+  assert.deepEqual([...toggleSelection(sel(), ids, null, 'c', true)], ['c']);
+  assert.deepEqual([...toggleSelection(sel(), ids, 'gone', 'c', true)], ['c']);
+  assert.deepEqual([...toggleSelection(sel(), ids, 'a', 'gone', true)], ['gone']);
+});
+
+test('pruneSelection drops hidden ids and keeps the same Set when nothing changed', () => {
+  const s = sel('a', 'b');
+  assert.equal(pruneSelection(s, ids), s);
+  assert.deepEqual([...pruneSelection(s, ['b', 'c'])], ['b']);
+  assert.deepEqual([...pruneSelection(s, [])], []);
+});
+
+test('libraryHeading names the filter, else the scope', () => {
+  const items = [item({ locationDir: '/r/x', location: ['r', 'x'] })];
+  assert.equal(libraryHeading(items, {}), 'All items');
+  assert.equal(libraryHeading(items, { scope: 'recent' }), 'Recent');
+  assert.equal(libraryHeading(items, { scope: 'starred' }), 'Starred');
+  assert.equal(libraryHeading(items, { project: 'Atlas', tag: 'ux', location: '/r/x' }), 'Atlas · #ux · r / x');
+  assert.equal(libraryHeading(items, { scope: 'recent', tag: 'ux' }), '#ux');
+  assert.equal(libraryHeading(items, { location: '/missing' }), 'All items');
 });

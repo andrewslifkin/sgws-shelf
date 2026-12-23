@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, useLibrary, useRoute, usePref, go } from './lib.js';
-import { filterLibrary, libraryCounts } from './view.js';
+import { filterLibrary, libraryCounts, libraryHeading, toggleSelection, pruneSelection } from './view.js';
 import Sidebar from './Sidebar.jsx';
 import Browse from './Browse.jsx';
 import Viewer from './Viewer.jsx';
@@ -116,9 +116,7 @@ export default function App() {
     return {
       visible,
       chips,
-      heading:
-        [project, tag && `#${tag}`, location && items.find((i) => i.locationDir === location)?.location.join(' / ')].filter(Boolean).join(' · ') ||
-        { all: 'All items', recent: 'Recent', starred: 'Starred' }[scope],
+      heading: libraryHeading(items, { scope, project, tag, location }),
     };
   }, [items, scope, project, tag, location, q, type, sort]);
 
@@ -144,28 +142,13 @@ export default function App() {
 
   // Selection only ever holds items that are on screen.
   useEffect(() => {
-    setSelected((prev) => {
-      const ids = new Set(visible.map((i) => i.id));
-      const next = new Set([...prev].filter((id) => ids.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
+    setSelected((prev) => pruneSelection(prev, visible.map((i) => i.id)));
   }, [visible]);
 
   // Click toggles one card; shift-click extends from the last one clicked.
   const toggle = (id, range = false) => {
     const anchor = lastPicked.current; // read now: the updater below runs after we overwrite it
-    setSelected((prev) => {
-      const next = new Set(prev);
-      const order = visible.map((i) => i.id);
-      const from = order.indexOf(anchor);
-      const to = order.indexOf(id);
-      if (range && from !== -1 && to !== -1) {
-        const on = !prev.has(id);
-        for (const k of order.slice(Math.min(from, to), Math.max(from, to) + 1)) on ? next.add(k) : next.delete(k);
-      } else if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    setSelected((prev) => toggleSelection(prev, visible.map((i) => i.id), anchor, id, range));
     lastPicked.current = id;
   };
   const selectAll = (on = true) => setSelected(on ? new Set(visible.map((i) => i.id)) : new Set());

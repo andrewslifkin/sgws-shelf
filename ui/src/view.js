@@ -85,3 +85,33 @@ export function libraryCounts(items, now) {
     locations: nestLocations([...where.values()]),
   };
 }
+
+// The title over the grid: the active project / tag / folder, else the scope.
+export function libraryHeading(items, { scope = 'all', project = null, tag = null, location = null }) {
+  const folder = location && items.find((i) => i.locationDir === location)?.location.join(' / ');
+  return [project, tag && `#${tag}`, folder].filter(Boolean).join(' · ') || { all: 'All items', recent: 'Recent', starred: 'Starred' }[scope];
+}
+
+// Selection. `order` is the ids on screen, in order. A plain click flips one
+// id; a range click (shift) sets every id between `anchor` and `id` to the
+// state `id` is about to have. With no usable anchor a range is a single flip.
+// Always returns a new Set.
+export function toggleSelection(selected, order, anchor, id, range = false) {
+  const next = new Set(selected);
+  const from = order.indexOf(anchor);
+  const to = order.indexOf(id);
+  if (range && from !== -1 && to !== -1) {
+    const on = !selected.has(id);
+    for (const k of order.slice(Math.min(from, to), Math.max(from, to) + 1)) on ? next.add(k) : next.delete(k);
+  } else if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
+// Selection only holds ids that are on screen. Returns the same Set when
+// nothing was dropped, so React sees no change.
+export function pruneSelection(selected, order) {
+  const visible = new Set(order);
+  const next = new Set([...selected].filter((id) => visible.has(id)));
+  return next.size === selected.size ? selected : next;
+}
