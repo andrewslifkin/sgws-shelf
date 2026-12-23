@@ -19,3 +19,5 @@ Terms used in Shelf's code and docs. Add to this when a name gets sharpened.
 **tag**: a version's name. Unique within an item under `safeTag` (its host form), so an exact match and a host match always agree. An unknown tag is an error, never a fallback to the latest.
 
 **sig**: an item's content signature. `db.syncRoot` compares it to decide whether the thumbnail needs re-capturing, so changing a format re-captures everything. The formats are pinned in `test/scan.test.js`.
+
+**project alias**: a display name for a project, kept in `config.json` (`projectAliases`, raw name to shown name) so renaming never touches `shelf.json`. `item.project` in the UI is already the shown name.

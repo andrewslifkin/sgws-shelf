@@ -29,7 +29,7 @@ function call(method, url, { body, headers = {} } = {}) {
     const u = new URL(url);
     const data = body === undefined ? null : JSON.stringify(body);
     const req = http.request(
-      { host: '127.0.0.1', port: u.port, path: u.pathname + u.search, method, headers: { host: u.host, ...(data ? { 'content-type': 'application/json' } : {}), ...headers } },
+      { host: '127.0.0.1', port: u.port, path: u.pathname + u.search, method, headers: { host: u.host, ...(data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {}), ...headers } },
       (res) => {
         let text = '';
         res.on('data', (c) => (text += c));
@@ -46,6 +46,24 @@ function call(method, url, { body, headers = {} } = {}) {
   });
 }
 const api = (method, p, body) => call(method, `${base}/api/${p}`, { body, headers: { 'x-shelf': '1' } });
+// Send a raw body, for bodies `call` would never produce (bad JSON, huge).
+function raw(method, p, text) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(base + p);
+    const req = http.request(
+      { host: '127.0.0.1', port: u.port, path: u.pathname, method, timeout: 8000, headers: { host: u.host, 'x-shelf': '1', 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) } },
+      (res) => {
+        let body = '';
+        res.on('data', (c) => (body += c));
+        res.on('end', () => resolve({ status: res.statusCode, text: body, json: (() => { try { return JSON.parse(body); } catch { return null; } })() }));
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('request timed out')));
+    req.on('error', reject);
+    req.write(text);
+    req.end();
+  });
+}
 const items = async () => (await call('GET', `${base}/api/state`)).json.items;
 const byTitle = async (t) => (await items()).find((i) => i.title === t);
 async function until(fn, ms = 8000) {
@@ -228,4 +246,79 @@ test('failed thumbnail capture reports a clear error instead of crashing', async
   }, 15000);
   assert.match(a.thumb.error, /Could not start Chrome/);
   assert.equal((await call('GET', `${base}/api/state`)).status, 200);
+});
+
+test('a body that is not JSON, not an object, or over 1 MB is refused without hanging', async () => {
+  const bad = await raw('POST', '/api/items/bulk', '{nope');
+  assert.deepEqual([bad.status, bad.json.error], [400, 'Invalid JSON.']);
+  assert.equal((await raw('POST', '/api/items/bulk', '[1,2]')).status, 400);
+  assert.equal((await raw('POST', '/api/items/bulk', 'null')).status, 400);
+  const big = await raw('POST', '/api/items/bulk', JSON.stringify({ ids: [], pad: 'x'.repeat(1_100_000) }));
+  assert.equal(big.status, 413);
+  assert.equal((await api('GET', 'status')).status, 200, 'the server is still answering');
+});
+
+test('a bad settings change saves nothing', async () => {
+  const before = (await api('GET', 'config')).json;
+  const wrongType = await api('PUT', 'config', { capture: { width: 'wide' } });
+  assert.deepEqual([wrongType.status, wrongType.json.error], [400, 'capture.width must be a number above 0.']);
+  assert.equal((await api('PUT', 'config', { port: 1 })).status, 400);
+  const mixed = await api('PUT', 'config', { capture: { settle: 123 }, ignore: 'oops' });
+  assert.equal(mixed.status, 400);
+  const after = (await api('GET', 'config')).json;
+  assert.deepEqual(after.capture, before.capture, 'the valid part of a refused change is not saved either');
+  assert.deepEqual(after.ignore, before.ignore);
+});
+
+test('changing ignore rescans: the ignored item disappears and returns', async () => {
+  const original = (await api('GET', 'config')).json.ignore;
+  assert.equal((await api('PUT', 'config', { ignore: [...original, 'doc.html'] })).status, 200);
+  assert.equal(await byTitle('Doc'), undefined);
+  assert.equal((await api('PUT', 'config', { ignore: original })).status, 200);
+  assert.ok(await until(() => byTitle('Doc')));
+});
+
+test('folders: a missing folder is refused; a real one is scanned, then removed', async () => {
+  assert.equal((await api('POST', 'folders', { path: path.join(work, 'nope') })).status, 400);
+  assert.equal((await api('POST', 'folders', {})).status, 400);
+  const extra = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-test-extra-'));
+  try {
+    fs.writeFileSync(path.join(extra, 'extra.html'), '<html><body><p>Extra</p></body></html>\n');
+    const added = await api('POST', 'folders', { path: extra });
+    assert.equal(added.status, 200);
+    assert.ok(added.json.folders.some((f) => f.path === path.resolve(extra)));
+    assert.ok(await byTitle('Extra'));
+    assert.equal((await api('POST', 'folders', { path: extra })).json.folders.length, added.json.folders.length, 'adding it again changes nothing');
+    const removed = await api('DELETE', 'folders', { path: extra });
+    assert.equal(removed.json.folders.some((f) => f.path === path.resolve(extra)), false);
+    assert.equal(await byTitle('Extra'), undefined);
+  } finally {
+    fs.rmSync(extra, { recursive: true, force: true });
+  }
+});
+
+test('renaming a project changes what is shown, and renaming back restores it', async () => {
+  const a = await byTitle('Alpha');
+  assert.equal(a.project, 'P');
+  assert.equal((await api('POST', 'projects/rename', { from: 'P', to: '' })).status, 400);
+  assert.equal((await api('POST', 'projects/rename', { from: 'P', to: 'Q' })).status, 200);
+  assert.equal((await byTitle('Alpha')).project, 'Q');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(work, 'a.html.shelf.json'), 'utf8')).project, 'P', 'the file is not touched');
+  assert.equal((await api('POST', 'projects/rename', { from: 'Q', to: 'P' })).status, 200);
+  assert.equal((await byTitle('Alpha')).project, 'P');
+  assert.deepEqual((await api('GET', 'config')).json.projectAliases, {});
+});
+
+test('bulk edit writes every sidecar once', async () => {
+  const a = await byTitle('Alpha');
+  const b = await byTitle('B');
+  const none = await api('POST', 'items/bulk', { ids: [a.id], patch: { title: 'nope' } });
+  assert.equal(none.status, 400, 'only project, type and tags are bulk-editable');
+  const r = await api('POST', 'items/bulk', { ids: [a.id, b.id, 'missing'], patch: { addTags: ['bulk'] } });
+  assert.deepEqual(r.json, { updated: 2, failed: [] });
+  for (const f of ['a.html.shelf.json', 'b.html.shelf.json']) {
+    assert.ok(JSON.parse(fs.readFileSync(path.join(work, f), 'utf8')).tags.includes('bulk'));
+  }
+  await api('POST', 'items/bulk', { ids: [a.id, b.id], patch: { removeTags: ['bulk'] } });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(work, 'a.html.shelf.json'), 'utf8')).tags.includes('bulk'), false);
 });

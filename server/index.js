@@ -4,13 +4,14 @@ import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, getConfig, saveConfig } from './config.js';
-import { HOME, tildify, expandHome } from './paths.js';
+import { HOME, tildify } from './paths.js';
 import { allItems, getItem, setStar, setThumb } from './db.js';
 import { groupIdFor } from './ids.js';
 import { servedDir, versionOf, versionByHost, latestOf, safeTag, VersionError } from './versions.js';
 import { describe } from './itemkind.js';
 import { writeSidecar, mergeItems, changeVersions, sidecarName, SidecarError } from './sidecar.js';
-import { boot, rescan, rescanAll, startWatching, removeRoot, lastIndexed, onLibraryEvent } from './library.js';
+import { boot, rescan, rescanAll, lastIndexed, onLibraryEvent, LibraryError, applySettings, addFolder, removeFolder } from './library.js';
+import { shownProject, renameProject } from './projects.js';
 import { enqueue, captureStatus, onCaptureEvent, thumbFile, logFile, shutdownCapture } from './capture.js';
 import { sendFile, serveDir } from './serve.js';
 import { shareUrl } from './share.js';
@@ -44,16 +45,11 @@ onCaptureEvent(broadcast);
 // ---------- helpers ----------
 const itemUrl = (id, tag) => `http://${id}${tag ? '--' + safeTag(tag) : ''}.localhost:${PORT}/`;
 
-// The project name to show: the one from shelf.json / the folder, unless renamed here.
-function shownProject(project, aliases = getConfig().projectAliases || {}) {
-  return project && Object.hasOwn(aliases, project) ? aliases[project] : project;
-}
-
 function present(item) {
   const out = {
     ...item,
     ...describe(item),
-    project: shownProject(item.project),
+    project: shownProject(item.project, getConfig().projectAliases),
     displayPath: tildify(item.path),
     sidecarName: sidecarName(item),
     root: tildify(item.root),
@@ -87,20 +83,39 @@ function json(res, code, body) {
   res.end(JSON.stringify(body));
 }
 
+// A request body the server won't read: too big, or not a JSON object.
+class BodyError extends LibraryError {}
+const MAX_BODY = 1e6;
+
 function readBody(req) {
-  return new Promise((resolve) => {
-    let raw = '';
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let failed = false;
     req.on('data', (c) => {
-      raw += c;
-      if (raw.length > 1e6) req.destroy();
-    });
-    req.on('end', () => {
-      try {
-        resolve(raw ? JSON.parse(raw) : {});
-      } catch {
-        resolve({});
+      if (failed) return; // keep draining so the answer can be sent
+      size += c.length;
+      if (size > MAX_BODY) {
+        failed = true;
+        reject(new BodyError('Request body too large.', 413));
+      } else {
+        chunks.push(c);
       }
     });
+    req.on('end', () => {
+      if (failed) return;
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw) return resolve({});
+      let body;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return reject(new BodyError('Invalid JSON.'));
+      }
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) return reject(new BodyError('The request body must be a JSON object.'));
+      resolve(body);
+    });
+    req.on('error', reject);
   });
 }
 
@@ -175,16 +190,8 @@ async function api(req, res, url) {
     const from = String(body.from || '').trim();
     const to = String(body.to || '').trim();
     if (!from || !to) return json(res, 400, { error: 'Both names are required.' });
-    // `from` is what the sidebar shows, which may be several underlying names
-    // merged by earlier renames. Point every one of them at `to`.
-    const aliases = { ...(getConfig().projectAliases || {}) };
-    const raws = new Set(allItems().filter((i) => i.project && shownProject(i.project, aliases) === from).map((i) => i.project));
-    for (const [raw, shown] of Object.entries(aliases)) if (shown === from) raws.add(raw);
-    for (const raw of raws) {
-      if (raw === to) delete aliases[raw]; // renamed back to the original
-      else aliases[raw] = to;
-    }
-    saveConfig({ projectAliases: aliases });
+    const rawNames = [...new Set(allItems().map((i) => i.project))];
+    saveConfig({ projectAliases: renameProject(rawNames, getConfig().projectAliases || {}, from, to) });
     broadcast({ type: 'items' });
     return json(res, 200, { ok: true });
   }
@@ -301,17 +308,7 @@ async function api(req, res, url) {
   if (a === 'config') {
     if (m === 'GET') return json(res, 200, presentConfig());
     if (m === 'PUT') {
-      const body = await readBody(req);
-      delete body.folders;
-      delete body.port;
-      delete body.projectAliases;
-      const before = JSON.stringify({ ignore: getConfig().ignore, versions: getConfig().versions, build: getConfig().build.outDirs });
-      saveConfig(body);
-      const after = JSON.stringify({ ignore: getConfig().ignore, versions: getConfig().versions, build: getConfig().build.outDirs });
-      if (before !== after) {
-        rescanAll();
-        startWatching();
-      }
+      applySettings(await readBody(req));
       return json(res, 200, presentConfig());
     }
   }
@@ -319,23 +316,11 @@ async function api(req, res, url) {
   if (a === 'folders') {
     if (m === 'POST' && id === 'pick') return json(res, 200, await pickFolder());
     if (m === 'POST' && !id) {
-      const body = await readBody(req);
-      const dir = path.resolve(expandHome(String(body.path || '').trim()));
-      if (!body.path || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
-        return json(res, 400, { error: 'That folder doesn’t exist.' });
-      }
-      if (getConfig().folders.includes(dir)) return json(res, 200, presentConfig());
-      saveConfig({ folders: [...getConfig().folders, dir] });
-      rescan(dir);
-      startWatching();
+      addFolder((await readBody(req)).path);
       return json(res, 200, presentConfig());
     }
     if (m === 'DELETE' && !id) {
-      const body = await readBody(req);
-      const dir = path.resolve(expandHome(String(body.path || '')));
-      saveConfig({ folders: getConfig().folders.filter((f) => f !== dir) });
-      removeRoot(dir);
-      startWatching();
+      removeFolder((await readBody(req)).path);
       return json(res, 200, presentConfig());
     }
   }
@@ -423,7 +408,7 @@ async function handle(req, res) {
     }
     return serveDir(req, res, DIST, 'index.html', { spaFallback: true });
   } catch (err) {
-    if ((err instanceof SidecarError || err instanceof EditError || err instanceof VersionError) && !res.headersSent) return json(res, err.status || 400, { error: err.message });
+    if ((err instanceof SidecarError || err instanceof EditError || err instanceof VersionError || err instanceof LibraryError) && !res.headersSent) return json(res, err.status || 400, { error: err.message });
     console.error('[shelf]', err);
     if (!res.headersSent) json(res, 500, { error: String(err.message || err) });
     else res.end();

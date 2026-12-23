@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import chokidar from 'chokidar';
-import { getConfig } from './config.js';
+import { getConfig, saveConfig } from './config.js';
+import { expandHome } from './paths.js';
+import { validateSettings } from './settings.js';
 import { scanRoot, makeIgnore } from './scan.js';
 import { syncRoot, forgetRoot, pendingIds } from './db.js';
 import { enqueue } from './capture.js';
@@ -55,6 +57,46 @@ function schedule(root) {
       }
     }, quiet)
   );
+}
+
+// A problem with what was asked for, with the HTTP status to answer.
+export class LibraryError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// The settings that change what a scan finds. Changing one rescans everything.
+const scanKey = (c) => JSON.stringify({ ignore: c.ignore, versions: c.versions, outDirs: c.build.outDirs });
+
+// Save a settings change (all of it or none), and rescan and re-watch if it
+// changes what a scan would find.
+export function applySettings(patch) {
+  const problem = validateSettings(patch);
+  if (problem) throw new LibraryError(problem);
+  const before = scanKey(getConfig());
+  saveConfig(patch);
+  if (before !== scanKey(getConfig())) {
+    rescanAll();
+    startWatching();
+  }
+}
+
+export function addFolder(raw) {
+  const dir = path.resolve(expandHome(String(raw || '').trim()));
+  if (!raw || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new LibraryError('That folder doesn’t exist.');
+  if (getConfig().folders.includes(dir)) return;
+  saveConfig({ folders: [...getConfig().folders, dir] });
+  rescan(dir);
+  startWatching();
+}
+
+export function removeFolder(raw) {
+  const dir = path.resolve(expandHome(String(raw || '')));
+  saveConfig({ folders: getConfig().folders.filter((f) => f !== dir) });
+  removeRoot(dir);
+  startWatching();
 }
 
 export function startWatching() {
