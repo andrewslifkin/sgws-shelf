@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { servedDir } from './scan.js';
+import { canEdit } from './itemkind.js';
 import { listHighlights, changeHighlights } from './highlights.js';
 import { patchDocument, injectEditor, injectHighlighter, backupFile, latestBackup, restoreBackup, EditError } from './editdoc.js';
 
@@ -22,11 +23,9 @@ export class SessionError extends EditError {
 // the Shelf UI itself, or the Vite dev server.
 export const uiOrigins = (port) => [`http://localhost:${port}`, `http://127.0.0.1:${port}`, 'http://localhost:5173'];
 
-const isDocument = (item) => item.kind === 'proto' && item.isDoc && !item.build;
-
 // The html file a session applies to: the version on screen, if merged.
 function targetFile(item, tag, cfg) {
-  if (!isDocument(item)) throw new SessionError('Only documents can be edited.');
+  if (!canEdit(item)) throw new SessionError('Only documents can be edited.');
   const version = tag ? (item.versions || []).find((v) => v.tag === tag) : null;
   const served = servedDir(item, cfg, version ? version.tag : undefined);
   if (!served.dir) throw new SessionError('This document can’t be found.');
@@ -40,7 +39,7 @@ function targetFile(item, tag, cfg) {
 // when this request isn't one, and the caller serves the file as usual.
 // Nothing is written to the file.
 export function sessionPage(item, served, url, port) {
-  if (url.pathname !== '/' || !isDocument(item)) return null;
+  if (url.pathname !== '/' || !canEdit(item)) return null;
   const mode = url.searchParams.has('shelf-edit') ? 'edit' : url.searchParams.has('shelf-view') ? 'view' : null;
   if (!mode) return null;
   const file = path.join(served.dir, served.entry);

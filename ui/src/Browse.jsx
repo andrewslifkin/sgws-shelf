@@ -1,11 +1,11 @@
 import { Search, Grid, List, Star, Alert, Spinner, Play, ChevronDown } from './icons.jsx';
-import { api, ago, badge, tintFor, initials, KIND_LABEL } from './lib.js';
+import { api, ago, tintFor, initials } from './lib.js';
 
 const mono = 'font-mono';
 
 export function Thumb({ item, compact = false }) {
   const st = item.thumb.status;
-  if (item.kind === 'doc') {
+  if (item.kind === 'docx') {
     return <span className={`${mono} absolute inset-0 flex items-center justify-center bg-subtle text-muted ${compact ? 'text-[9px]' : 'text-[13px]'}`}>{item.ext}</span>;
   }
   if (item.thumbUrl) {
@@ -120,7 +120,7 @@ function Card({ item, picked, anyPicked, onToggle }) {
         >
           <Thumb item={item} />
           <span className="absolute inset-0 rounded-lg shadow-[inset_0_0_0_1px_rgba(23,23,26,0.06)] pointer-events-none" />
-          <span className={`${mono} absolute top-2.5 left-2.5 text-[10.5px] leading-none px-1.5 py-1 rounded bg-white/95 text-ink-2 shadow-[inset_0_0_0_1px_rgba(23,23,26,0.08)]`}>{badge(item)}</span>
+          <span className={`${mono} absolute top-2.5 left-2.5 text-[10.5px] leading-none px-1.5 py-1 rounded bg-white/95 text-ink-2 shadow-[inset_0_0_0_1px_rgba(23,23,26,0.08)]`}>{item.badge}</span>
           {item.kind === 'video' && item.thumbUrl && (
             <span className="absolute left-1/2 top-1/2 -ml-5 -mt-5 w-10 h-10 rounded-full bg-[rgba(23,23,26,0.78)] text-white flex items-center justify-center">
               <Play size={14} />
@@ -200,7 +200,7 @@ function Table({ items, selected, onToggle, onSelectAll, onLocation }) {
               </td>
               <td className={td + ' text-ink-2'}>{it.project || ''}</td>
               <td className={td}>
-                <span className={`${mono} text-[11px] px-1.5 py-[3px] rounded bg-subtle text-ink-2`}>{badge(it)}</span>
+                <span className={`${mono} text-[11px] px-1.5 py-[3px] rounded bg-subtle text-ink-2`}>{it.badge}</span>
               </td>
               <td className={td + ' text-ink-2'}>{it.author || ''}</td>
               <td className={td + ' text-muted'}>{ago(it.mtime)}</td>
@@ -331,4 +331,3 @@ export default function Browse({ items, allCount, heading, chips, type, onType, 
   );
 }
 
-export { KIND_LABEL };

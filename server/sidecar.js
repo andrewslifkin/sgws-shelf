@@ -21,7 +21,7 @@ export function readSidecar(file) {
 
 // Videos, documents and single html files are files, so their sidecar sits next to them.
 export function sidecarFor(kind, abs, single = false) {
-  return kind === 'video' || kind === 'doc' || single ? abs + '.shelf.json' : path.join(abs, 'shelf.json');
+  return kind === 'video' || kind === 'docx' || single ? abs + '.shelf.json' : path.join(abs, 'shelf.json');
 }
 
 // The file name shown to the user ("Details save to ...").

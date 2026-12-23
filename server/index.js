@@ -7,6 +7,7 @@ import { loadConfig, getConfig, saveConfig } from './config.js';
 import { HOME, tildify, expandHome } from './paths.js';
 import { allItems, getItem, setStar, setThumb } from './db.js';
 import { servedDir, idFor } from './scan.js';
+import { describe } from './itemkind.js';
 import { writeSidecar, mergeItems, changeVersions, sidecarName, SidecarError } from './sidecar.js';
 import { boot, rescan, rescanAll, startWatching, removeRoot, lastIndexed, onLibraryEvent } from './library.js';
 import { enqueue, captureStatus, onCaptureEvent, thumbFile, logFile, shutdownCapture } from './capture.js';
@@ -51,11 +52,12 @@ function shownProject(project, aliases = getConfig().projectAliases || {}) {
 function present(item) {
   const out = {
     ...item,
+    ...describe(item),
     project: shownProject(item.project),
     displayPath: tildify(item.path),
     sidecarName: sidecarName(item),
     root: tildify(item.root),
-    thumbUrl: item.kind !== 'doc' && (item.thumb.status === 'done' || item.kind === 'images') ? `/api/thumbs/${item.id}?v=${item.thumb.at || item.mtime}` : null,
+    thumbUrl: item.kind !== 'docx' && (item.thumb.status === 'done' || item.kind === 'images') ? `/api/thumbs/${item.id}?v=${item.thumb.at || item.mtime}` : null,
   };
   // The folder the item sits in, relative to the watched folder it came from.
   // `locationDir` is the filter key; `location` is the readable path segments.

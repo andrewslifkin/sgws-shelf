@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, PanelRight, External, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
-import { api, go, usePref, stamp, bytes, clock, initials, copyText, copyImageOf, useToast, isTyping, kindLabel } from './lib.js';
+import { api, go, usePref, stamp, clock, initials, copyText, copyImageOf, useToast, isTyping } from './lib.js';
 import { useDocumentSession } from './useDocumentSession.js';
 
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
@@ -352,18 +352,6 @@ function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast })
   const save = (patch) => api.updateItem(item.id, patch).then(() => toast('Saved to shelf.json'), (e) => toast(e.message));
   // The link follows the version on screen, falling back to the item itself.
   const shareUrl = (item.versions || []).find((v) => v.tag === version)?.shareUrl || item.shareUrl;
-  const typeLine =
-    item.kind === 'proto'
-      ? item.build
-        ? 'Prototype, built'
-        : 'HTML prototype'
-      : item.kind === 'images'
-        ? `Image set · ${item.images.length} ${item.images[0].split('.').pop().toUpperCase()}`
-        : item.kind === 'doc'
-          ? `Word document · ${item.ext}`
-          : `Video · ${item.ext}`;
-  const sizeLine = item.kind === 'video' && item.meta?.width ? `${item.meta.width}×${item.meta.height} · ${bytes(item.size)}` : `${bytes(item.size)}${item.files > 1 ? ` · ${item.files} files` : ''}`;
-
   return (
     <aside className="flex-[1_1_320px] max-w-full lg:max-w-[360px] box-border p-5 border-l border-line bg-white flex flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -378,7 +366,7 @@ function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast })
             <Star size={16} filled={item.starred} />
           </button>
         </div>
-        <div className="text-muted">{[item.project, kindLabel(item)].filter(Boolean).join(' · ')}</div>
+        <div className="text-muted">{[item.project, item.kindLabel].filter(Boolean).join(' · ')}</div>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -407,7 +395,7 @@ function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast })
 
       <dl className="m-0 grid grid-cols-[84px_minmax(0,1fr)] gap-y-2.5 gap-x-3 items-baseline">
         <dt className="text-muted">Type</dt>
-        <dd className="m-0">{typeLine}</dd>
+        <dd className="m-0">{item.typeLine}</dd>
         {item.kind === 'proto' && (
           <>
             <dt className="text-muted">Treat as</dt>
@@ -427,7 +415,7 @@ function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast })
         <dt className="text-muted">Modified</dt>
         <dd className="m-0">{stamp(item.mtime)}</dd>
         <dt className="text-muted">Size</dt>
-        <dd className="m-0">{sizeLine}</dd>
+        <dd className="m-0">{item.sizeLine}</dd>
         <dt className="text-muted">Project</dt>
         <dd className="m-0">
           <Field label="Project" list="shelf-projects" value={item.project} placeholder="Add project" onSave={(project) => save({ project })} className="h-6" />
@@ -589,14 +577,21 @@ export default function Viewer({ item, order }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [item, next, prev]);
 
-  const primary =
-    item.kind === 'proto'
-      ? { label: 'Open in browser', run: () => api.open(item.id, { version }) }
-      : item.kind === 'doc'
-        ? { label: 'Open', run: () => api.open(item.id) }
-      : item.kind === 'images'
-        ? { label: 'Copy image', run: () => copyImageOf(mediaRef.current).then((ok) => toast(ok ? 'Image copied' : 'Couldn’t copy image')) }
-        : { label: 'Copy current frame', run: () => copyImageOf(mediaRef.current).then((ok) => toast(ok ? 'Frame copied' : 'Couldn’t copy frame')) };
+  // What the stage shows, and what the primary button does, for each kind.
+  const copy = (done, failed) => () => copyImageOf(mediaRef.current).then((ok) => toast(ok ? done : failed));
+  const primaries = {
+    proto: { label: 'Open in browser', run: () => api.open(item.id, { version }) },
+    docx: { label: 'Open', run: () => api.open(item.id) },
+    images: { label: 'Copy image', run: copy('Image copied', 'Couldn’t copy image') },
+    video: { label: 'Copy current frame', run: copy('Frame copied', 'Couldn’t copy frame') },
+  };
+  const primary = primaries[item.kind];
+  const stages = {
+    proto: () => <ProtoStage item={item} viewport={viewport} version={version} edit={edit} frameRef={frameRef} />,
+    images: () => <ImagesStage item={item} index={index} onIndex={setIndex} zoom={zoom} mediaRef={mediaRef} />,
+    docx: () => <DocStage item={item} />,
+    video: () => <VideoStage key={item.id} item={item} mediaRef={mediaRef} />,
+  };
 
   return (
     <div className="min-h-screen bg-ground flex flex-col">
@@ -654,10 +649,7 @@ export default function Viewer({ item, order }) {
       </header>
 
       <div className="flex-1 flex flex-wrap">
-        {item.kind === 'proto' && <ProtoStage item={item} viewport={viewport} version={version} edit={edit} frameRef={frameRef} />}
-        {item.kind === 'images' && <ImagesStage item={item} index={index} onIndex={setIndex} zoom={zoom} mediaRef={mediaRef} />}
-        {item.kind === 'doc' && <DocStage item={item} />}
-        {item.kind === 'video' && <VideoStage key={item.id} item={item} mediaRef={mediaRef} />}
+        {stages[item.kind]()}
         {!focus && <Panel item={item} version={version} onVersion={setVersion} hl={hl} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />}
       </div>
 

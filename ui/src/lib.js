@@ -136,14 +136,6 @@ export function stamp(ms) {
   return `${today ? 'Today' : ago(ms)}, ${time}`;
 }
 
-export function bytes(n) {
-  if (!n && n !== 0) return '';
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 ** 2) return `${(n / 1024).toFixed(0)} KB`;
-  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
-  return `${(n / 1024 ** 3).toFixed(2)} GB`;
-}
-
 export function clock(s) {
   if (!Number.isFinite(s)) return '0:00';
   const m = Math.floor(s / 60);
@@ -163,20 +155,6 @@ const DOTS = ['#7C93C9', '#B79AD9', '#9DB07F', '#6FAAA4', '#C9A27A', '#C98F86', 
 const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 export const tintFor = (s) => TINTS[hash(s) % TINTS.length];
 export const dotFor = (s) => DOTS[hash(s) % DOTS.length];
-
-export function badge(item) {
-  if (item.kind === 'doc') return item.ext;
-  if (item.kind === 'proto') return item.build ? 'BUILD' : 'HTML';
-  if (item.kind === 'images') return `${(item.images[0] || '').split('.').pop().toUpperCase()} · ${item.images.length}`;
-  const d = item.meta && item.meta.duration;
-  return d ? `${item.ext} · ${clock(d)}` : item.ext;
-}
-
-export const KIND_LABEL = { proto: 'Prototype', images: 'Image set', video: 'Video', doc: 'Document' };
-export const kindLabel = (item) => (item.isDoc ? 'Document' : KIND_LABEL[item.kind]);
-
-// The type chips: documents cut across kinds (html and docx), prototypes are html that isn't one.
-export const inType = (item, type) => (type === 'doc' ? item.isDoc : type === 'proto' ? item.kind === 'proto' && !item.isDoc : item.kind === type);
 
 export async function copyText(text) {
   try {

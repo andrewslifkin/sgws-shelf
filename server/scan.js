@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import picomatch from 'picomatch';
 import { readSidecar, sidecarFor, parseSidecar } from './sidecar.js';
+import { isDocument } from './itemkind.js';
 
 export const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif']);
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.m4v']);
@@ -45,40 +46,6 @@ const DATE_PREFIX = /^\d{4}-\d{2}-\d{2}[\s_-]+/;
 function titleFrom(name) {
   const rest = name.replace(DATE_PREFIX, '');
   return pretty(rest.replace(/\.[^.]+$/, '') ? rest : name);
-}
-
-// Is this html a written document rather than a prototype? Order: the type
-// set in Shelf, then the `contentType` in a neighbouring <file>.meta.json, then
-// a guess: few buttons and inputs, and no more script than text.
-const CONTROLS = /<(button|input|select|textarea)\b|\sonclick=/gi;
-function looksLikeDocument(file) {
-  let html;
-  try {
-    const fd = fs.openSync(file, 'r');
-    const buf = Buffer.alloc(1_000_000);
-    html = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0));
-    fs.closeSync(fd);
-  } catch {
-    return false;
-  }
-  let scripts = 0;
-  const body = html
-    .replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (_, attrs, code) => {
-      scripts += code.length + (/\ssrc=/i.test(attrs) ? 5000 : 0);
-      return ' ';
-    })
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ');
-  const controls = (body.match(CONTROLS) || []).length;
-  const text = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').length;
-  return controls < 5 && scripts <= text;
-}
-
-function isDocument(type, file, metaFile) {
-  if (type === 'document') return true;
-  if (type === 'prototype') return false;
-  const meta = readSidecar(metaFile);
-  if (typeof meta.contentType === 'string') return meta.contentType === 'document';
-  return looksLikeDocument(file);
 }
 
 function readDir(dir) {
@@ -158,7 +125,7 @@ export function scanRoot(root, cfg) {
       hasSidecar: fs.existsSync(sidecar),
       titled: sc.titled,
       type: sc.type,
-      isDoc: kind === 'doc',
+      isDoc: kind === 'docx',
       group: sc.group,
       latest: sc.latest,
     };
@@ -193,7 +160,7 @@ export function scanRoot(root, cfg) {
         ...item0,
         entry: v.entry,
         build: v.build,
-        isDoc: !v.build && isDocument(item0.type, path.join(dir, v.entry), null),
+        isDoc: !v.build && isDocument(item0.type, path.join(dir, v.entry)),
         versions: [],
         mtime: v.mtime,
         size: v.size,
@@ -218,10 +185,12 @@ export function scanRoot(root, cfg) {
       const num = (v) => Number((v.tag.match(/\d+/) || [0])[0]);
       versionDirs.sort((a, b) => num(b) - num(a) || b.mtime - a.mtime);
       const cur = versionDirs[0];
+      const parent = base('proto', dir, name);
       items.push({
-        ...base('proto', dir, name),
+        ...parent,
         entry: cur.entry,
         build: cur.build,
+        isDoc: !cur.build && isDocument(parent.type, path.join(cur.dir, cur.entry)),
         versions: versionDirs.map(({ tag, dir: d, entry, note, mtime, build }) => ({ tag, dir: d, entry, note, mtime, build })),
         mtime: cur.mtime,
         size: cur.size,
@@ -277,7 +246,7 @@ export function scanRoot(root, cfg) {
         st = fs.statSync(abs);
       } catch {}
       items.push({
-        ...base('doc', abs, e.name),
+        ...base('docx', abs, e.name),
         ext: path.extname(e.name).slice(1).toUpperCase(),
         mtime: Math.round(st.mtimeMs),
         size: st.size,
@@ -298,7 +267,7 @@ export function scanRoot(root, cfg) {
       const item0 = base('proto', abs, e.name, true);
       items.push({
         ...item0,
-        isDoc: isDocument(item0.type, abs, abs + '.meta.json'),
+        isDoc: isDocument(item0.type, abs),
         single: true,
         entry: e.name,
         build: false,

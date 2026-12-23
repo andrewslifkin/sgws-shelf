@@ -1,0 +1,15 @@
+# Glossary
+
+Terms used in Shelf's code and docs. Add to this when a name gets sharpened.
+
+**Item**: one card in the library: a prototype, an image set, a video or a Word file. Ids are the first 10 hex chars of sha1 of the absolute path (a merged item's id comes from its group).
+
+**kind**: the physical format an item was detected as: `proto` (an html page or folder), `images`, `video` or `docx`. Set at scan time; never changes with what the content reads like.
+
+**document** / `isDoc`: the role of an item that is read rather than used. True for every `docx` and for an html page that reads as a document (decided by the type set in Shelf, then `<file>.meta.json` `contentType`, then a text-versus-controls guess). A document is still `kind: 'proto'` when it is html.
+
+**filterType**: the one type chip an item falls under: `doc` (any document), else its `kind`. Computed by the server in `describe()`.
+
+**canEdit**: whether Shelf may edit and highlight an item's text: an html document that isn't built, and isn't a `v1`/`v2` folder item (merged `group` items are fine). One rule, in `server/itemkind.js`; the document session and the UI both read it.
+
+**describe(item)**: the item kind module's answer for a presented item: `canEdit`, `filterType`, `kindLabel`, `badge`, `typeLine`, `sizeLine`. The UI reads these fields and never re-derives them.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Folder, Gear, Grid } from './icons.jsx';
-import { api, go, ago, badge, tintFor, dotFor, copyText } from './lib.js';
+import { api, go, ago, tintFor, dotFor, copyText } from './lib.js';
 import { Thumb } from './Browse.jsx';
 
 function Highlight({ text, q }) {
@@ -129,7 +129,7 @@ export default function Palette({ items, onClose, onAddFolder, onProject, onView
                           {ago(row.item.mtime)}
                         </span>
                       </span>
-                      <span className="font-mono text-[11px] text-muted">{active ? '↵ open' : badge(row.item)}</span>
+                      <span className="font-mono text-[11px] text-muted">{active ? '↵ open' : row.item.badge}</span>
                     </>
                   )}
                   {row.kind === 'project' && (

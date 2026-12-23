@@ -9,7 +9,7 @@ import { api, copyText } from './lib.js';
 // version on screen. Returns `edit` (for the stage), `hl` (for the details
 // panel, false when the item isn't an editable document) and `canEdit`.
 export function useDocumentSession({ item, version, frameRef, toast }) {
-  const canEdit = item.kind === 'proto' && item.isDoc && !item.build;
+  const canEdit = item.canEdit;
   const docVersion = item.group ? version : undefined; // which file of a merged item
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
