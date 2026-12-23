@@ -42,13 +42,13 @@ test('isDocument: the guess reads text-heavy pages as documents, control- or scr
   assert.equal(isDocument(undefined, path.join(tmp, 'guess/missing.html')), false);
 });
 
-test('canEdit: only a plain or merged html document that is not built', () => {
+test('canEdit: only an html document that is not built', () => {
   const doc = { kind: 'proto', isDoc: true, build: false, versions: [] };
   assert.equal(canEdit(doc), true);
   assert.equal(canEdit({ ...doc, isDoc: false }), false);
   assert.equal(canEdit({ ...doc, build: true }), false);
   assert.equal(canEdit({ ...doc, group: 'g', versions: [{ tag: 'a' }, { tag: 'b' }] }), true);
-  assert.equal(canEdit({ ...doc, versions: [{ tag: 'v1' }, { tag: 'v2' }] }), false, 'folder versions are not addressable yet');
+  assert.equal(canEdit({ ...doc, versions: [{ tag: 'v1' }, { tag: 'v2' }] }), true, 'folder versions are addressable by tag');
   assert.equal(canEdit({ kind: 'docx', isDoc: true }), false);
 });
 
@@ -69,7 +69,7 @@ test('describe: filter type, labels and badge by kind', () => {
   assert.deepEqual([video.filterType, video.badge, video.sizeLine], ['video', 'MP4 · 1:15', '1280×720 · 3.0 MB']);
 });
 
-test('scan: .docx is kind docx and a document; a document in a v1/v2 folder is classified, not editable', () => {
+test('scan: .docx is kind docx and a document; a document in a v1/v2 folder is classified and editable', () => {
   const root = path.join(tmp, 'scan');
   write('scan/Report.docx', 'x');
   write('scan/memo/v1/index.html', PROSE);
@@ -88,7 +88,7 @@ test('scan: .docx is kind docx and a document; a document in a v1/v2 folder is c
   assert.equal(memo.versions.length, 2);
   assert.equal(memo.isDoc, true);
   assert.equal(describe(memo).filterType, 'doc');
-  assert.equal(describe(memo).canEdit, false);
+  assert.equal(describe(memo).canEdit, true);
 
   const tool = byRel('tool');
   assert.equal(tool.isDoc, false);

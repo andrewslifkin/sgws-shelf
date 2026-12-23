@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, PanelRight, External, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
-import { api, go, usePref, stamp, clock, initials, copyText, copyImageOf, useToast, isTyping } from './lib.js';
+import { api, go, usePref, stamp, clock, initials, copyText, copyImageOf, useToast, isTyping, versionFor } from './lib.js';
 import { useDocumentSession } from './useDocumentSession.js';
 
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
@@ -34,7 +34,7 @@ const VIEWPORTS = [
 
 function ProtoStage({ item, viewport, version, edit, frameRef }) {
   const [key, setKey] = useState(0);
-  const v = (item.versions || []).find((x) => x.tag === version);
+  const v = versionFor(item, version);
   const url = v ? v.url : item.url;
   const width = VIEWPORTS.find((x) => x.value === viewport).width;
   const notBuilt = item.build && item.thumb.status !== 'done' && !item.thumbUrl;
@@ -351,7 +351,7 @@ function TypeChoice({ item, onPick }) {
 function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast }) {
   const save = (patch) => api.updateItem(item.id, patch).then(() => toast('Saved to shelf.json'), (e) => toast(e.message));
   // The link follows the version on screen, falling back to the item itself.
-  const shareUrl = (item.versions || []).find((v) => v.tag === version)?.shareUrl || item.shareUrl;
+  const shareUrl = versionFor(item, version)?.shareUrl || item.shareUrl;
   return (
     <aside className="flex-[1_1_320px] max-w-full lg:max-w-[360px] box-border p-5 border-l border-line bg-white flex flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -546,7 +546,9 @@ export default function Viewer({ item, order }) {
   const [viewport, setViewport] = useState('desktop');
   // Focus mode hides the details panel so the item gets the whole width.
   const [focus, setFocus] = usePref('focus', false);
-  const [version, setVersion] = useState(item.versions?.[0]?.tag);
+  // The version you picked; the one on screen falls back to the latest if it's gone.
+  const [picked, setPicked] = useState();
+  const version = versionFor(item, picked)?.tag;
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState('fit');
   const [msg, toast] = useToast();
@@ -554,8 +556,14 @@ export default function Viewer({ item, order }) {
   const frameRef = useRef(null);
   const { edit, hl } = useDocumentSession({ item, version, frameRef, toast });
 
+  const selectVersion = (tag) => {
+    if (tag === version) return;
+    if (edit.dirty && !window.confirm('Discard your unsaved edits?')) return;
+    setPicked(tag);
+  };
+
   useEffect(() => {
-    setVersion(item.versions?.[0]?.tag);
+    setPicked(undefined);
     setIndex(0);
   }, [item.id]);
 
@@ -650,7 +658,7 @@ export default function Viewer({ item, order }) {
 
       <div className="flex-1 flex flex-wrap">
         {stages[item.kind]()}
-        {!focus && <Panel item={item} version={version} onVersion={setVersion} hl={hl} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />}
+        {!focus && <Panel item={item} version={version} onVersion={selectVersion} hl={hl} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />}
       </div>
 
       {msg && (

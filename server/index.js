@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig, getConfig, saveConfig } from './config.js';
 import { HOME, tildify, expandHome } from './paths.js';
 import { allItems, getItem, setStar, setThumb } from './db.js';
-import { servedDir, idFor } from './scan.js';
+import { idFor } from './scan.js';
+import { servedDir, versionOf, versionByHost, latestOf, safeTag, VersionError } from './versions.js';
 import { describe } from './itemkind.js';
 import { writeSidecar, mergeItems, changeVersions, sidecarName, SidecarError } from './sidecar.js';
 import { boot, rescan, rescanAll, startWatching, removeRoot, lastIndexed, onLibraryEvent } from './library.js';
@@ -41,7 +42,6 @@ onLibraryEvent(broadcast);
 onCaptureEvent(broadcast);
 
 // ---------- helpers ----------
-const safeTag = (tag) => String(tag).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
 const itemUrl = (id, tag) => `http://${id}${tag ? '--' + safeTag(tag) : ''}.localhost:${PORT}/`;
 
 // The project name to show: the one from shelf.json / the folder, unless renamed here.
@@ -68,12 +68,13 @@ function present(item) {
   out.location = [path.basename(item.root), ...(rel ? rel.split(path.sep) : [])];
   if (item.kind === 'proto') {
     out.url = itemUrl(item.id);
-    out.versions = (item.versions || []).map((v, i) => ({
+    const latest = latestOf(item);
+    out.versions = (item.versions || []).map((v) => ({
       ...v,
       shareUrl: shareUrl(v.path || v.dir, getConfig().shareBase),
       dir: tildify(v.dir),
       ...(v.path ? { path: tildify(v.path) } : {}),
-      url: i === 0 ? itemUrl(item.id) : itemUrl(item.id, v.tag),
+      url: v === latest ? itemUrl(item.id) : itemUrl(item.id, v.tag),
     }));
   }
   if (item.kind === 'images') out.imageUrls = item.images.map((_, i) => `/api/media/${item.id}/${i}`);
@@ -271,8 +272,8 @@ async function api(req, res, url) {
     if (m === 'POST' && action === 'open') {
       const body = await readBody(req);
       if (item.kind === 'proto') {
-        const v = body.version && item.versions.findIndex((x) => x.tag === body.version);
-        openThing([v > 0 ? itemUrl(id, body.version) : itemUrl(id)]);
+        const v = versionOf(item, body.version);
+        openThing([v && v !== latestOf(item) ? itemUrl(id, v.tag) : itemUrl(id)]);
       } else if (item.kind === 'images') {
         const i = Math.max(0, Math.min(item.images.length - 1, Number(body.index) || 0));
         openThing([path.join(item.path, item.images[i])]);
@@ -385,8 +386,12 @@ function servePrototype(req, res, id, tag) {
     res.writeHead(404, { 'content-type': 'text/plain' });
     return res.end('No prototype with that id.');
   }
-  const version = tag ? (item.versions || []).find((v) => safeTag(v.tag) === tag) : null;
-  const served = servedDir(item, getConfig(), version ? version.tag : undefined);
+  const version = tag ? versionByHost(item, tag) : null;
+  if (tag && !version) {
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    return res.end('No such version.');
+  }
+  const served = servedDir(item, getConfig(), version?.tag);
   if (!served.dir) {
     res.writeHead(503, { 'content-type': 'text/plain' });
     return res.end('This prototype hasn’t been built yet.');
@@ -418,7 +423,7 @@ async function handle(req, res) {
     }
     return serveDir(req, res, DIST, 'index.html', { spaFallback: true });
   } catch (err) {
-    if ((err instanceof SidecarError || err instanceof EditError) && !res.headersSent) return json(res, err.status || 400, { error: err.message });
+    if ((err instanceof SidecarError || err instanceof EditError || err instanceof VersionError) && !res.headersSent) return json(res, err.status || 400, { error: err.message });
     console.error('[shelf]', err);
     if (!res.headersSent) json(res, 500, { error: String(err.message || err) });
     else res.end();

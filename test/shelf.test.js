@@ -69,6 +69,11 @@ before(async () => {
   fs.writeFileSync(path.join(work, 'b.html.shelf.json'), JSON.stringify({ type: 'prototype' }));
   fs.writeFileSync(path.join(work, 'doc.html'), '<html><body>\n<p>Hello world</p>\n<p>Second para</p>\n</body></html>\n');
   fs.writeFileSync(path.join(work, 'doc.html.shelf.json'), JSON.stringify({ title: 'Doc', type: 'document' }));
+  fs.mkdirSync(path.join(work, 'memo', 'v1'), { recursive: true });
+  fs.mkdirSync(path.join(work, 'memo', 'v2'), { recursive: true });
+  fs.writeFileSync(path.join(work, 'memo', 'v1', 'index.html'), '<html><body>\n<p>Memo v1</p>\n</body></html>\n');
+  fs.writeFileSync(path.join(work, 'memo', 'v2', 'index.html'), '<html><body>\n<p>Memo v2</p>\n</body></html>\n');
+  fs.writeFileSync(path.join(work, 'memo', 'shelf.json'), JSON.stringify({ title: 'Memo', type: 'document' }));
   fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ folders: [work] }));
   child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(REPO, 'server', 'index.js')], {
     env: { ...process.env, SHELF_HOME: home, SHELF_PORT: String(port), SHELF_CHROME: '/nonexistent/chrome' },
@@ -77,7 +82,7 @@ before(async () => {
   await until(async () => {
     try {
       const r = await call('GET', `${base}/api/state`);
-      return r.status === 200 && r.json.items.length >= 3;
+      return r.status === 200 && r.json.items.length >= 4;
     } catch {
       return false;
     }
@@ -95,7 +100,7 @@ test('serves the UI and lists the scanned items', async () => {
   assert.equal(ui.status, 200);
   assert.match(ui.text, /<div id="root"/);
   const titles = (await items()).map((i) => i.title).sort();
-  assert.deepEqual(titles, ['Alpha', 'Doc', 'B'].sort());
+  assert.deepEqual(titles, ['Alpha', 'Doc', 'B', 'Memo'].sort());
 });
 
 test('API refuses a foreign Host, a foreign Origin, and a missing x-shelf header', async () => {
@@ -179,6 +184,33 @@ test('a document session: injected scripts, edit, stale refusal, revert, highlig
   assert.equal((await api('POST', `items/${doc.id}/highlights`, { op: 'zz' })).status, 400);
   const removed = await api('POST', `items/${doc.id}/highlights`, { op: 'remove', id: added.json.highlights[0].id });
   assert.deepEqual(removed.json.highlights, []);
+});
+
+test('each version is served at its own host, and an unknown version is a 404', async () => {
+  const memo = await byTitle('Memo');
+  assert.deepEqual(memo.versions.map((v) => v.tag), ['v2', 'v1']);
+  const get = (host) => call('GET', `http://${host}:${port}/`);
+  assert.match((await get(`${memo.id}.localhost`)).text, /Memo v2/);
+  assert.match((await get(`${memo.id}--v1.localhost`)).text, /Memo v1/);
+  assert.equal((await get(`${memo.id}--v9.localhost`)).status, 404);
+});
+
+test('an older folder version can be edited and reverted; an unknown version is refused', async () => {
+  const memo = await byTitle('Memo');
+  assert.equal(memo.canEdit, true);
+  const file = (v) => path.join(work, 'memo', v, 'index.html');
+  const v1Before = fs.readFileSync(file('v1'), 'utf8');
+  const v2Before = fs.readFileSync(file('v2'), 'utf8');
+  const page = await call('GET', `http://${memo.id}--v1.localhost:${port}/?shelf-edit=1`);
+  const mtime = Number(/"mtime":([\d.]+)/.exec(page.text)[1]);
+  const saved = await api('POST', `items/${memo.id}/edit`, { version: 'v1', mtime, edits: [{ index: 1, original: 'Memo v1', text: 'Memo one' }] });
+  assert.deepEqual(saved.json, { edits: 1, removed: 0 });
+  assert.equal(fs.readFileSync(file('v1'), 'utf8'), v1Before.replace('Memo v1', 'Memo one'));
+  assert.equal(fs.readFileSync(file('v2'), 'utf8'), v2Before, 'the other version is untouched');
+  assert.equal((await api('POST', `items/${memo.id}/revert`, { version: 'v1' })).status, 200);
+  assert.equal(fs.readFileSync(file('v1'), 'utf8'), v1Before);
+  assert.equal((await api('GET', `items/${memo.id}/edit?version=v9`)).status, 404);
+  assert.equal((await api('POST', `items/${memo.id}/edit`, { version: 'v9', mtime: 1, edits: [] })).status, 404);
 });
 
 test('only documents get edit endpoints', async () => {

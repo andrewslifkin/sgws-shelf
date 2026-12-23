@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import picomatch from 'picomatch';
 import { readSidecar, sidecarFor, parseSidecar } from './sidecar.js';
 import { isDocument } from './itemkind.js';
+import { claimTag } from './versions.js';
 
 export const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif']);
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.m4v']);
@@ -184,6 +185,8 @@ export function scanRoot(root, cfg) {
     if (versionDirs.length) {
       const num = (v) => Number((v.tag.match(/\d+/) || [0])[0]);
       versionDirs.sort((a, b) => num(b) - num(a) || b.mtime - a.mtime);
+      const taken = new Set();
+      for (const v of versionDirs) v.tag = claimTag(v.tag, taken);
       const cur = versionDirs[0];
       const parent = base('proto', dir, name);
       items.push({
@@ -314,9 +317,7 @@ function collapseGroups(items) {
     const versions = ordered.map((m) => {
       const file = path.basename(m.path);
       const base = (m.single ? file.replace(/\.[^.]+$/, '') : file) || 'version';
-      let tag = base;
-      for (let n = 2; tags.has(tag); n++) tag = `${base}-${n}`;
-      tags.add(tag);
+      const tag = claimTag(base, tags);
       return {
         tag,
         dir: m.single ? path.dirname(m.path) : m.path,
@@ -338,23 +339,4 @@ function collapseGroups(items) {
     });
   }
   return out;
-}
-
-// The folder a prototype is served from: its own folder, or the build output.
-export function servedDir(item, cfg, versionTag) {
-  let dir = item.single ? path.dirname(item.path) : item.path;
-  let build = item.build;
-  let entry = item.entry;
-  if (item.versions && item.versions.length) {
-    const v = item.versions.find((x) => x.tag === versionTag) || item.versions[0];
-    dir = v.dir;
-    build = v.build;
-    entry = v.entry || entry;
-  }
-  if (!build) return { dir, entry };
-  for (const out of cfg.build.outDirs) {
-    const candidate = path.join(dir, out);
-    if (fs.existsSync(path.join(candidate, 'index.html'))) return { dir: candidate, entry: 'index.html' };
-  }
-  return { dir: null, entry };
 }

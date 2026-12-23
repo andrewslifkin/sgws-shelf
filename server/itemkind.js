@@ -51,13 +51,11 @@ export function isDocument(type, file) {
 
 const KIND_LABEL = { proto: 'Prototype', images: 'Image set', video: 'Video', docx: 'Document' };
 
-// Only a single html document can be edited or highlighted. A built prototype
-// has no source to edit, and the versions of a folder item (v1, v2, ...) aren't
-// individually addressable by the document session yet, so only a merged item
-// (`group`) or a plain one qualifies.
+// Only an html document can be edited or highlighted, and not a built
+// prototype (it has no source to edit). A folder item (v1, v2, ...) takes its
+// classification from its newest version, and that applies to every version.
 export function canEdit(item) {
-  if (item.kind !== 'proto' || !item.isDoc || item.build) return false;
-  return !(item.versions?.length && !item.group);
+  return item.kind === 'proto' && !!item.isDoc && !item.build;
 }
 
 // The type chips are single-select: documents (html and docx) cut across kinds,

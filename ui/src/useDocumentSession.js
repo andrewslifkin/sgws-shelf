@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, copyText } from './lib.js';
+import { api, copyText, versionFor } from './lib.js';
 
 // Everything the Viewer does with a document while it is on screen: reading
 // with highlights, "Edit text" (save, cancel, revert, backups), and the
@@ -10,7 +10,7 @@ import { api, copyText } from './lib.js';
 // panel, false when the item isn't an editable document) and `canEdit`.
 export function useDocumentSession({ item, version, frameRef, toast }) {
   const canEdit = item.canEdit;
-  const docVersion = item.group ? version : undefined; // which file of a merged item
+  const docVersion = version; // which version's file; undefined for an item with none
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -24,17 +24,18 @@ export function useDocumentSession({ item, version, frameRef, toast }) {
   const seq = useRef(0);
 
   const frameOrigin = () => {
-    const v = (item.versions || []).find((x) => x.tag === version);
+    const v = versionFor(item, version);
     return new URL(v ? v.url : item.url).origin;
   };
   const post = (message) => frameRef.current?.contentWindow?.postMessage(message, frameOrigin());
   // Only trust messages from this frame at its origin.
   const fromFrame = (e) => frameRef.current && e.source === frameRef.current.contentWindow && e.origin === frameOrigin();
 
+  // A new item or version loads a fresh page, so nothing is being edited.
   useEffect(() => {
     setEditing(false);
     setDirty(false);
-  }, [item.id]);
+  }, [item.id, version]);
 
   useEffect(() => {
     if (!canEdit) return setBackup(null);

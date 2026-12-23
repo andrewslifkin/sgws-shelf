@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 import { THUMBS, LOGS } from './paths.js';
 import { getConfig } from './config.js';
 import { getItem, setThumb, setMeta } from './db.js';
-import { servedDir } from './scan.js';
+import { servedDir, latestOf } from './versions.js';
 
 const queue = [];
 const queued = new Set();
@@ -180,7 +180,7 @@ async function captureItem(item) {
 
     // Prototype: build if needed, then load from its own *.localhost origin.
     if (item.build) {
-      const dir = item.versions && item.versions.length ? item.versions[0].dir : item.path;
+      const dir = latestOf(item)?.dir ?? item.path;
       if (cfg.build.enabled) await runBuild(item, dir);
       const served = servedDir(item, cfg);
       if (!served.dir) {

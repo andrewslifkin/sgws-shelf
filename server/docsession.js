@@ -6,7 +6,7 @@
 // knows about HTTP, and nothing outside needs to know which file is edited.
 import fs from 'node:fs';
 import path from 'node:path';
-import { servedDir } from './scan.js';
+import { servedDir, VersionError } from './versions.js';
 import { canEdit } from './itemkind.js';
 import { listHighlights, changeHighlights } from './highlights.js';
 import { patchDocument, injectEditor, injectHighlighter, backupFile, latestBackup, restoreBackup, EditError } from './editdoc.js';
@@ -26,8 +26,12 @@ export const uiOrigins = (port) => [`http://localhost:${port}`, `http://127.0.0.
 // The html file a session applies to: the version on screen, if merged.
 function targetFile(item, tag, cfg) {
   if (!canEdit(item)) throw new SessionError('Only documents can be edited.');
-  const version = tag ? (item.versions || []).find((v) => v.tag === tag) : null;
-  const served = servedDir(item, cfg, version ? version.tag : undefined);
+  let served;
+  try {
+    served = servedDir(item, cfg, tag);
+  } catch (err) {
+    throw err instanceof VersionError ? new SessionError(err.message, 404) : err;
+  }
   if (!served.dir) throw new SessionError('This document can’t be found.');
   const file = path.resolve(served.dir, served.entry);
   if (!file.startsWith(path.resolve(served.dir) + path.sep) || !fs.existsSync(file)) throw new SessionError('This document can’t be found.');

@@ -136,6 +136,11 @@ export function stamp(ms) {
   return `${today ? 'Today' : ago(ms)}, ${time}`;
 }
 
+// The version of an item for a tag: that one, else the latest (the first), else
+// null for an item with no versions. The server refuses an unknown tag, so the
+// UI never sends one.
+export const versionFor = (item, tag) => (item.versions || []).find((v) => v.tag === tag) || item.versions?.[0] || null;
+
 export function clock(s) {
   if (!Number.isFinite(s)) return '0:00';
   const m = Math.floor(s / 60);

@@ -10,6 +10,10 @@ Terms used in Shelf's code and docs. Add to this when a name gets sharpened.
 
 **filterType**: the one type chip an item falls under: `doc` (any document), else its `kind`. Computed by the server in `describe()`.
 
-**canEdit**: whether Shelf may edit and highlight an item's text: an html document that isn't built, and isn't a `v1`/`v2` folder item (merged `group` items are fine). One rule, in `server/itemkind.js`; the document session and the UI both read it.
+**canEdit**: whether Shelf may edit and highlight an item's text: an html document that isn't built. A `v1`/`v2` folder item takes `isDoc` from its newest version, and that applies to all its versions. One rule, in `server/itemkind.js`; the document session and the UI both read it.
 
 **describe(item)**: the item kind module's answer for a presented item: `canEdit`, `filterType`, `kindLabel`, `badge`, `typeLine`, `sizeLine`. The UI reads these fields and never re-derives them.
+
+**version**: one entry in an item's `versions`: a `v1`/`v2` folder, or a member of a merged group. `versions[0]` is the **latest**, served at the bare `<id>.localhost` host; the others are served at `<id>--<tag>.localhost`.
+
+**tag**: a version's name. Unique within an item under `safeTag` (its host form), so an exact match and a host match always agree. An unknown tag is an error, never a fallback to the latest.
