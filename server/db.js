@@ -31,6 +31,7 @@ const q = {
   thumb: db.prepare('UPDATE items SET thumb_status = ?, thumb_error = ?, thumb_at = ? WHERE id = ?'),
   meta: db.prepare('UPDATE items SET meta = ? WHERE id = ?'),
   stars: db.prepare('SELECT id FROM stars'),
+  isStarred: db.prepare('SELECT 1 FROM stars WHERE id = ?'),
   star: db.prepare('INSERT OR IGNORE INTO stars (id, at) VALUES (?, ?)'),
   unstar: db.prepare('DELETE FROM stars WHERE id = ?'),
   pending: db.prepare(`SELECT id FROM items WHERE thumb_status IN ('queued', 'capturing')`),
@@ -53,12 +54,14 @@ export function allItems() {
 export function getItem(id) {
   const item = row(q.get.get(id));
   if (!item) return null;
-  item.starred = q.stars.all().some((s) => s.id === id);
+  item.starred = !!q.isStarred.get(id);
   return item;
 }
 
 // Replace everything indexed under one watched folder. Returns ids whose
-// content changed (or are new) and need a fresh thumbnail.
+// content changed (or are new) and need a fresh thumbnail. An id belongs to the
+// first root that indexed it: when two watched folders overlap, the other root
+// leaves it alone instead of taking it back and re-capturing it on every scan.
 export function syncRoot(root, items) {
   const existing = new Map(q.byRoot.all(root).map((r) => [r.id, r.sig]));
   const changed = [];
@@ -67,8 +70,8 @@ export function syncRoot(root, items) {
     for (const item of items) {
       const data = JSON.stringify(item);
       if (!existing.has(item.id)) {
-        if (q.get.get(item.id)) q.updateChanged.run(root, item.sig, data, item.id);
-        else q.insert.run(item.id, root, item.sig, data);
+        if (q.get.get(item.id)) continue; // another root owns it
+        q.insert.run(item.id, root, item.sig, data);
         changed.push(item.id);
       } else if (existing.get(item.id) !== item.sig) {
         q.updateChanged.run(root, item.sig, data, item.id);

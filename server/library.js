@@ -87,6 +87,8 @@ export function addFolder(raw) {
   const dir = path.resolve(expandHome(String(raw || '').trim()));
   if (!raw || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new LibraryError('That folder doesn’t exist.');
   if (getConfig().folders.includes(dir)) return;
+  const clash = getConfig().folders.find((f) => dir.startsWith(f + path.sep) || f.startsWith(dir + path.sep));
+  if (clash) throw new LibraryError(`That folder overlaps ${clash}, which Shelf already watches. Watch one or the other.`);
   saveConfig({ folders: [...getConfig().folders, dir] });
   rescan(dir);
   startWatching();

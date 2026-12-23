@@ -285,6 +285,12 @@ test('folders: a missing folder is refused; a real one is scanned, then removed'
   assert.equal((await api('POST', 'folders', {})).status, 400);
   const extra = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-test-extra-'));
   try {
+    const inside = (await api('POST', 'folders', { path: work })).json; // already watched: no-op, not an overlap
+    assert.ok(inside.folders.length >= 1);
+    assert.match((await api('POST', 'folders', { path: path.dirname(work) })).json.error, /overlaps/, 'a parent of a watched folder is refused');
+    fs.mkdirSync(path.join(work, 'nested-dir'), { recursive: true });
+    assert.match((await api('POST', 'folders', { path: path.join(work, 'nested-dir') })).json.error, /overlaps/, 'a folder inside a watched one is refused');
+    fs.rmSync(path.join(work, 'nested-dir'), { recursive: true, force: true });
     fs.writeFileSync(path.join(extra, 'extra.html'), '<html><body><p>Extra</p></body></html>\n');
     const added = await api('POST', 'folders', { path: extra });
     assert.equal(added.status, 200);
