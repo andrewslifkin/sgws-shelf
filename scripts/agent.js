@@ -30,8 +30,23 @@ function launchctl(...args) {
   }
 }
 
+const target = `gui/${uid}/${LABEL}`;
+const loaded = () => launchctl('print', target);
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// launchd tears a service down in the background, so a bootstrap straight after
+// a bootout can be undone by it. Wait until the old one is really gone.
+function waitUntil(done, ms = 8000) {
+  for (let waited = 0; waited < ms; waited += 200) {
+    if (done()) return true;
+    pause(200);
+  }
+  return done();
+}
+
 function uninstall() {
-  launchctl('bootout', `gui/${uid}/${LABEL}`) || launchctl('unload', plist);
+  launchctl('bootout', target) || launchctl('unload', plist);
+  waitUntil(() => !loaded());
   if (fs.existsSync(plist)) fs.unlinkSync(plist);
 }
 
@@ -83,6 +98,10 @@ fs.mkdirSync(path.dirname(plist), { recursive: true });
 fs.writeFileSync(plist, xml);
 if (!launchctl('bootstrap', `gui/${uid}`, plist) && !launchctl('load', plist)) {
   console.error(`Wrote ${plist} but launchctl refused to load it. Your MDM may block launch agents; use npm run serve instead.`);
+  process.exit(1);
+}
+if (!waitUntil(loaded, 3000)) {
+  console.error(`launchctl accepted ${plist} but the service isn't loaded. Run: launchctl bootstrap gui/${uid} ${plist}`);
   process.exit(1);
 }
 console.log('Shelf is running at http://localhost:4100 and will start when you log in.');
