@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'parse5';
 import { BACKUPS } from './paths.js';
-import { idFor } from './scan.js';
+import { idFor } from './ids.js';
 
 // Text edits and block removals for html documents. The file is never
 // re-serialized: each change is spliced into the original source at the

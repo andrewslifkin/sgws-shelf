@@ -17,3 +17,5 @@ Terms used in Shelf's code and docs. Add to this when a name gets sharpened.
 **version**: one entry in an item's `versions`: a `v1`/`v2` folder, or a member of a merged group. `versions[0]` is the **latest**, served at the bare `<id>.localhost` host; the others are served at `<id>--<tag>.localhost`.
 
 **tag**: a version's name. Unique within an item under `safeTag` (its host form), so an exact match and a host match always agree. An unknown tag is an error, never a fallback to the latest.
+
+**sig**: an item's content signature. `db.syncRoot` compares it to decide whether the thumbnail needs re-capturing, so changing a format re-captures everything. The formats are pinned in `test/scan.test.js`.

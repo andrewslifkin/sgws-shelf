@@ -51,6 +51,9 @@ test('folder versions: latest by default, a tag picks that folder, colliding tag
   write('app/v1/shelf.json', JSON.stringify({ version: '1.0' }));
   write('app/v2/index.html', '<p>two</p>');
   write('app/v2/shelf.json', JSON.stringify({ version: '1-0' }));
+  // Both tags read as version 1, so the newer folder is the latest: say which.
+  fs.utimesSync(path.join(tmp, 'app/v1/index.html'), 1_700_000_000, 1_700_000_000);
+  fs.utimesSync(path.join(tmp, 'app/v2/index.html'), 1_700_000_100, 1_700_000_100);
   const item = scanRoot(tmp, cfg).find((i) => i.rel === 'app');
   assert.equal(item.versions.length, 2);
   assert.deepEqual(new Set(item.versions.map((v) => safeTag(v.tag))).size, 2, 'tags are unique in host form');

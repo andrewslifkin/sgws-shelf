@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { HIGHLIGHTS } from './paths.js';
-import { idFor } from './scan.js';
+import { idFor } from './ids.js';
 
 // Highlights are private to this machine, like stars. Each is stored as the
 // quoted text plus a little text either side, never as a position, so it

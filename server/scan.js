@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import picomatch from 'picomatch';
 import { readSidecar, sidecarFor, parseSidecar } from './sidecar.js';
 import { isDocument } from './itemkind.js';
 import { claimTag } from './versions.js';
+import { idFor, groupIdFor } from './ids.js';
 
 export const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif']);
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.webm', '.m4v']);
@@ -15,7 +15,16 @@ const ALWAYS_SKIP = new Set(['node_modules', '.git', '.shelf', '.DS_Store']);
 const MAX_FILES = 5000;
 
 const toPosix = (p) => p.split(path.sep).join('/');
-export const idFor = (abs) => crypto.createHash('sha1').update(abs).digest('hex').slice(0, 10);
+
+// A file's rounded mtime and size; zeros if it vanished mid-scan.
+function statOf(abs) {
+  try {
+    const st = fs.statSync(abs);
+    return { mtime: Math.round(st.mtimeMs), size: st.size };
+  } catch {
+    return { mtime: 0, size: 0 };
+  }
+}
 
 // Ignore patterns: "name/" matches a folder anywhere, "*.psd" matches a file
 // anywhere, patterns with a slash match the path relative to the watched folder.
@@ -198,6 +207,9 @@ export function scanRoot(root, cfg) {
         mtime: cur.mtime,
         size: cur.size,
         files: cur.files,
+        // Newest version only, on purpose: capture renders the bare host, which is
+        // the latest, so an older version changing needs no new thumbnail. (The
+        // item's data is refreshed on every scan either way.)
         sig: `${cur.tag}:${cur.mtime}:${cur.files}:${cur.size}:${versionDirs.length}`,
       });
     }
@@ -208,53 +220,45 @@ export function scanRoot(root, cfg) {
       let mtime = 0;
       let size = 0;
       for (const f of images) {
-        try {
-          const st = fs.statSync(path.join(dir, f));
-          mtime = Math.max(mtime, st.mtimeMs);
-          size += st.size;
-        } catch {}
+        const st = statOf(path.join(dir, f));
+        mtime = Math.max(mtime, st.mtime);
+        size += st.size;
       }
       items.push({
         ...base('images', dir, name),
         images,
-        mtime: Math.round(mtime),
+        mtime,
         size,
         files: images.length,
-        sig: `${images.join('|')}:${Math.round(mtime)}`,
+        sig: `${images.join('|')}:${mtime}`,
       });
     }
 
     for (const e of files) {
       if (!VIDEO_EXT.has(path.extname(e.name).toLowerCase())) continue;
       const abs = path.join(dir, e.name);
-      let st = { mtimeMs: 0, size: 0 };
-      try {
-        st = fs.statSync(abs);
-      } catch {}
+      const st = statOf(abs);
       items.push({
         ...base('video', abs, e.name),
         ext: path.extname(e.name).slice(1).toUpperCase(),
-        mtime: Math.round(st.mtimeMs),
+        mtime: st.mtime,
         size: st.size,
         files: 1,
-        sig: `${Math.round(st.mtimeMs)}:${st.size}`,
+        sig: `${st.mtime}:${st.size}`,
       });
     }
 
     for (const e of files) {
       if (!DOC_EXT.has(path.extname(e.name).toLowerCase()) || e.name.startsWith('~$')) continue;
       const abs = path.join(dir, e.name);
-      let st = { mtimeMs: 0, size: 0 };
-      try {
-        st = fs.statSync(abs);
-      } catch {}
+      const st = statOf(abs);
       items.push({
         ...base('docx', abs, e.name),
         ext: path.extname(e.name).slice(1).toUpperCase(),
-        mtime: Math.round(st.mtimeMs),
+        mtime: st.mtime,
         size: st.size,
         files: 1,
-        sig: `${Math.round(st.mtimeMs)}:${st.size}`,
+        sig: `${st.mtime}:${st.size}`,
       });
     }
 
@@ -263,10 +267,7 @@ export function scanRoot(root, cfg) {
     for (const e of files) {
       if (!HTML_EXT.has(path.extname(e.name).toLowerCase())) continue;
       const abs = path.join(dir, e.name);
-      let st = { mtimeMs: 0, size: 0 };
-      try {
-        st = fs.statSync(abs);
-      } catch {}
+      const st = statOf(abs);
       const item0 = base('proto', abs, e.name, true);
       items.push({
         ...item0,
@@ -275,10 +276,10 @@ export function scanRoot(root, cfg) {
         entry: e.name,
         build: false,
         versions: [],
-        mtime: Math.round(st.mtimeMs),
+        mtime: st.mtime,
         size: st.size,
         files: 1,
-        sig: `${Math.round(st.mtimeMs)}:${st.size}:${e.name}`,
+        sig: `${st.mtime}:${st.size}:${e.name}`,
       });
     }
 
@@ -332,7 +333,7 @@ function collapseGroups(items) {
     });
     out.push({
       ...primary,
-      id: idFor(`group:${group}`),
+      id: groupIdFor(group),
       group,
       versions,
       sig: `group:${ordered.map((m) => `${m.id}:${m.sig}`).join('|')}`,

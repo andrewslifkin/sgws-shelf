@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig, getConfig, saveConfig } from './config.js';
 import { HOME, tildify, expandHome } from './paths.js';
 import { allItems, getItem, setStar, setThumb } from './db.js';
-import { idFor } from './scan.js';
+import { groupIdFor } from './ids.js';
 import { servedDir, versionOf, versionByHost, latestOf, safeTag, VersionError } from './versions.js';
 import { describe } from './itemkind.js';
 import { writeSidecar, mergeItems, changeVersions, sidecarName, SidecarError } from './sidecar.js';
@@ -225,7 +225,7 @@ async function api(req, res, url) {
     const picked = ids.map(getItem);
     const group = mergeItems(picked);
     rescan(picked[0].root);
-    return json(res, 200, { id: idFor(`group:${group}`) });
+    return json(res, 200, { id: groupIdFor(group) });
   }
 
   if (a === 'items' && id) {
