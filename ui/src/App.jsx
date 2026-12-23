@@ -272,7 +272,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-wrap bg-ground">
+    <div className="h-screen flex bg-ground">
       <Sidebar
         items={items}
         config={state.config}

@@ -71,7 +71,7 @@ function ProtoStage({ item, viewport, version, edit, frameRef }) {
           <Reload size={14} />
         </button>
       </div>
-      <div className="max-w-full flex-1 min-h-[600px] bg-white rounded-[10px] shadow-[0_0_0_1px_rgba(23,23,26,0.07),0_12px_40px_rgba(23,23,26,0.10)] overflow-hidden relative" style={{ width }}>
+      <div className="max-w-full flex-1 min-h-[600px] bg-white rounded-lg shadow-[0_0_0_1px_rgba(23,23,26,0.07),0_12px_40px_rgba(23,23,26,0.10)] overflow-hidden relative" style={{ width }}>
         {notBuilt && item.thumb.status === 'failed' ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center p-8 text-ink-3">
             <Alert size={18} />
@@ -105,7 +105,7 @@ function ImagesStage({ item, index, onIndex, zoom, mediaRef }) {
         <div className="flex-1" />
         <span className={`${mono} text-[11.5px]`}>← → images</span>
       </div>
-      <div className={`w-full max-w-[1100px] flex-1 min-h-[520px] rounded-[10px] bg-white/60 shadow-[0_0_0_1px_rgba(23,23,26,0.07)] relative ${zoom === 'full' ? 'overflow-auto' : 'overflow-hidden'}`}>
+      <div className={`w-full max-w-[1100px] flex-1 min-h-[520px] rounded-lg bg-white/60 shadow-[0_0_0_1px_rgba(23,23,26,0.07)] relative ${zoom === 'full' ? 'overflow-auto' : 'overflow-hidden'}`}>
         <img
           ref={mediaRef}
           src={item.imageUrls[index]}
@@ -208,8 +208,8 @@ function VideoStage({ item, mediaRef }) {
           </button>
         )}
       </div>
-      <div className="w-[560px] max-w-full box-border px-2.5 py-2 rounded-[10px] bg-white shadow-[0_0_0_1px_rgba(23,23,26,0.07)] flex items-center gap-2.5">
-        <button onClick={toggle} aria-label={playing ? 'Pause' : 'Play'} className="w-8 h-8 rounded-[7px] bg-ink text-white flex items-center justify-center flex-none">
+      <div className="w-[560px] max-w-full box-border px-2.5 py-2 rounded-lg bg-white shadow-[0_0_0_1px_rgba(23,23,26,0.07)] flex items-center gap-2.5">
+        <button onClick={toggle} aria-label={playing ? 'Pause' : 'Play'} className="w-8 h-8 rounded-md bg-ink text-white flex items-center justify-center flex-none">
           {playing ? <Pause /> : <Play />}
         </button>
         <span className={`${mono} text-[11.5px] w-9 text-right`}>{clock(t)}</span>
@@ -228,10 +228,10 @@ function VideoStage({ item, mediaRef }) {
           className="flex-1 min-w-0 m-0"
         />
         <span className={`${mono} text-[11.5px] text-muted w-9`}>{clock(dur)}</span>
-        <button onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} aria-label="Playback speed" className={`h-8 min-w-11 px-2 border border-line-2/80 rounded-[7px] bg-white ${mono} text-[11.5px]`}>
+        <button onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} aria-label="Playback speed" className={`h-8 min-w-11 px-2 border border-line-2/80 rounded-md bg-white ${mono} text-[11.5px]`}>
           {speed}×
         </button>
-        <button onClick={() => setLoop(!loop)} aria-label="Loop" aria-pressed={loop} className={`w-8 h-8 rounded-[7px] border flex items-center justify-center ${loop ? 'bg-ink border-ink text-white' : 'bg-white border-line-2/80 text-ink'}`}>
+        <button onClick={() => setLoop(!loop)} aria-label="Loop" aria-pressed={loop} className={`w-8 h-8 rounded-md border flex items-center justify-center ${loop ? 'bg-ink border-ink text-white' : 'bg-white border-line-2/80 text-ink'}`}>
           <Loop size={14} />
         </button>
       </div>
@@ -469,7 +469,7 @@ function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast })
             )}
           </div>
           {item.versions.map((v) => (
-            <div key={v.tag} className={`rounded-[7px] flex items-center ${version === v.tag ? 'bg-subtle' : 'hover:bg-panel'}`}>
+            <div key={v.tag} className={`rounded-md flex items-center ${version === v.tag ? 'bg-subtle' : 'hover:bg-panel'}`}>
               <button onClick={() => onVersion(v.tag)} aria-pressed={version === v.tag} className="h-10 px-2.5 min-w-0 flex-1 flex items-center gap-2.5 text-left">
                 {item.group ? (
                   <>
@@ -511,7 +511,7 @@ function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast })
           {hl.list.map((h) => {
             const lost = hl.placed && !hl.placed.has(h.id);
             return (
-              <div key={h.id} className="group flex items-start gap-2 rounded-[7px] px-2 py-1.5 hover:bg-panel">
+              <div key={h.id} className="group flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-panel">
                 <span className="mt-1.5 w-2.5 h-2.5 rounded-full flex-none" style={{ background: HL_DOT[h.color] }} />
                 <button onClick={() => hl.onGo(h.id)} disabled={lost} className={`min-w-0 flex-1 text-left ${lost ? 'text-muted' : ''}`}>
                   <span className="block line-clamp-2">“{h.exact}”</span>
@@ -637,7 +637,7 @@ export default function Viewer({ item, order }) {
           aria-pressed={focus}
           aria-label="Focus mode (F)"
           title={focus ? 'Show details (F)' : 'Focus mode: hide details (F)'}
-          className={`w-8 h-8 border rounded-[7px] flex items-center justify-center ${focus ? 'border-ink bg-ink text-white' : 'border-line-2/80 bg-white text-ink hover:bg-panel'}`}
+          className={`w-8 h-8 border rounded-md flex items-center justify-center ${focus ? 'border-ink bg-ink text-white' : 'border-line-2/80 bg-white text-ink hover:bg-panel'}`}
         >
           <PanelRight size={14} />
         </button>
@@ -647,10 +647,10 @@ export default function Viewer({ item, order }) {
               {pos + 1} / {order.length}
             </span>
           )}
-          <button onClick={() => prev && go(`/item/${prev}`)} disabled={!prev} aria-label="Previous item (K)" className="w-8 h-8 border border-line-2/80 rounded-[7px] bg-white flex items-center justify-center text-ink disabled:text-[#C9C8C3]">
+          <button onClick={() => prev && go(`/item/${prev}`)} disabled={!prev} aria-label="Previous item (K)" className="w-8 h-8 border border-line-2/80 rounded-md bg-white flex items-center justify-center text-ink disabled:text-[#C9C8C3]">
             <ChevronLeft size={14} />
           </button>
-          <button onClick={() => next && go(`/item/${next}`)} disabled={!next} aria-label="Next item (J)" className="w-8 h-8 border border-line-2/80 rounded-[7px] bg-white flex items-center justify-center text-ink disabled:text-[#C9C8C3]">
+          <button onClick={() => next && go(`/item/${next}`)} disabled={!next} aria-label="Next item (J)" className="w-8 h-8 border border-line-2/80 rounded-md bg-white flex items-center justify-center text-ink disabled:text-[#C9C8C3]">
             <ChevronRight size={14} />
           </button>
         </div>

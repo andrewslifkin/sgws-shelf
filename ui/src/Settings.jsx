@@ -5,7 +5,7 @@ import { api, ago } from './lib.js';
 const mono = 'font-mono';
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
 const SEG_OFF = 'bg-transparent text-ink-3 hover:text-ink';
-const inputCls = `h-8 box-border px-2.5 border border-line-2 rounded-[7px] bg-white ${mono} text-[12.5px] outline-none focus:border-ink/40`;
+const inputCls = `h-8 box-border px-2.5 border border-line-2 rounded-md bg-white ${mono} text-[12.5px] outline-none focus:border-ink/40`;
 
 function Row({ title, hint, htmlFor, children }) {
   return (
@@ -84,7 +84,7 @@ export default function Settings({ config, status, onAddFolder, refresh }) {
   const c = config.capture;
 
   return (
-    <main className="flex-[999_1_560px] min-w-0 bg-panel min-h-screen">
+    <main className="shell-panel flex-1 min-w-0">
       <div className="max-w-[760px] box-border px-10 pt-10 pb-16 flex flex-col gap-9">
         <div className="flex items-baseline gap-3">
           <h1 className="m-0 text-[22px] font-semibold tracking-[-0.02em]">Settings</h1>
@@ -96,12 +96,12 @@ export default function Settings({ config, status, onAddFolder, refresh }) {
             <h2 id="s-folders" className="flex-1 m-0 text-[14px] font-semibold">
               Watched folders
             </h2>
-            <button onClick={onAddFolder} className="h-8 px-3 border border-line-2 rounded-[7px] bg-white font-medium flex items-center gap-1.5 hover:bg-panel">
+            <button onClick={onAddFolder} className="h-8 px-3 border border-line-2 rounded-md bg-white font-medium flex items-center gap-1.5 hover:bg-panel">
               <Plus size={13} />
               Add folder
             </button>
           </div>
-          <div className="border border-line rounded-[10px] bg-white overflow-hidden">
+          <div className="border border-line rounded-lg bg-white overflow-hidden">
             {config.folders.length === 0 && <div className="px-4 py-4 text-muted">No folders yet.</div>}
             {config.folders.map((f, i) => (
               <div key={f.path} className={`min-h-[52px] py-2 pl-4 pr-2 box-border flex flex-wrap items-center gap-x-4 gap-y-2 ${i ? 'border-t border-line-3' : ''}`}>
@@ -239,7 +239,7 @@ export default function Settings({ config, status, onAddFolder, refresh }) {
             <span className="text-muted">A cache built from your folders and shelf.json files. Safe to rebuild any time. {status.lastIndexed ? `Last scan ${ago(status.lastIndexed).toLowerCase()}.` : ''}</span>
             <span className={`${mono} text-[11.5px] text-muted`}>{config.home}</span>
           </div>
-          <button onClick={() => api.reindex().then(refresh)} className="h-[34px] px-3.5 border border-line-2 rounded-[7px] bg-white font-medium hover:bg-panel">
+          <button onClick={() => api.reindex().then(refresh)} className="h-[34px] px-3.5 border border-line-2 rounded-md bg-white font-medium hover:bg-panel">
             Rebuild and re-capture
           </button>
         </section>

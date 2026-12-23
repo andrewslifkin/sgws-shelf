@@ -105,7 +105,7 @@ export default function Palette({ items, onClose, onAddFolder, onProject, onView
             const head = row.kind !== lastKind ? section(row.kind === 'item' ? (q ? 'Items' : 'Recent') : row.kind === 'project' ? 'Projects' : 'Actions') : null;
             lastKind = row.kind;
             const active = i === sel;
-            const cls = `min-h-10 px-2.5 rounded-[7px] flex items-center gap-3 text-left w-full ${active ? 'bg-subtle' : ''}`;
+            const cls = `min-h-10 px-2.5 rounded-md flex items-center gap-3 text-left w-full ${active ? 'bg-subtle' : ''}`;
             return (
               <div key={row.key}>
                 {head}

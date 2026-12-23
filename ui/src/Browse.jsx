@@ -166,7 +166,7 @@ function Table({ items, selected, onToggle, onSelectAll, onLocation }) {
   const th = 'px-3.5 py-2.5 font-medium';
   const td = 'px-3.5 py-1.5 whitespace-nowrap';
   return (
-    <div className="overflow-x-auto border border-line rounded-[10px] bg-white">
+    <div className="overflow-x-auto border border-line rounded-lg bg-white">
       <table className="w-full min-w-[880px] border-collapse text-[13px]">
         <thead>
           <tr className="text-left text-muted text-[12px] border-b border-line">
@@ -227,7 +227,7 @@ export default function Browse({ items, allCount, heading, chips, type, onType, 
   const minCol = density === 'compact' ? 200 : 248;
 
   return (
-    <main className="flex-[999_1_560px] min-w-0 flex flex-col bg-panel min-h-screen">
+    <main className="shell-panel flex-1 min-w-0 flex flex-col">
       <div className="min-h-14 box-border px-6 py-2.5 border-b border-line flex flex-wrap items-center gap-3 bg-white">
         <label className="flex-[1_1_320px] max-w-[520px] h-[34px] box-border pl-2.5 pr-2 border border-line-2/80 rounded-lg bg-ground flex items-center gap-2 text-muted focus-within:border-ink/40">
           <Search size={15} />
@@ -300,7 +300,7 @@ export default function Browse({ items, allCount, heading, chips, type, onType, 
       </div>
 
       {items.length === 0 ? (
-        <div className="m-6 py-16 px-6 border border-dashed border-line-2 rounded-[10px] flex flex-col items-center gap-2.5 text-center">
+        <div className="m-6 py-16 px-6 border border-dashed border-line-2 rounded-lg flex flex-col items-center gap-2.5 text-center">
           {allCount === 0 ? (
             <>
               <div className="font-medium text-[14px]">No items yet</div>
@@ -310,7 +310,7 @@ export default function Browse({ items, allCount, heading, chips, type, onType, 
             <>
               <div className="font-medium text-[14px]">Nothing matches</div>
               <div className="text-muted max-w-[320px]">Try a different search, or clear filters to see everything on the shelf.</div>
-              <button onClick={onClear} className="mt-1.5 h-8 px-3.5 border border-line-2 rounded-[7px] bg-white font-medium">
+              <button onClick={onClear} className="mt-1.5 h-8 px-3.5 border border-line-2 rounded-md bg-white font-medium">
                 Clear filters
               </button>
             </>
