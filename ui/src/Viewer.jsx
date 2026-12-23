@@ -37,7 +37,7 @@ function ProtoStage({ item, viewport, version, edit, frameRef }) {
   const v = versionFor(item, version);
   const url = v ? v.url : item.url;
   const width = VIEWPORTS.find((x) => x.value === viewport).width;
-  const notBuilt = item.build && item.thumb.status !== 'done' && !item.thumbUrl;
+  const notBuilt = item.build && item.thumbState === 'failed';
   return (
     <section aria-label="Preview" className="stage-dots flex-[999_1_560px] min-w-0 box-border px-8 pt-5 pb-8 flex flex-col items-center gap-3">
       <div className="max-w-full flex items-center gap-2 text-ink-3" style={{ width }}>
@@ -72,7 +72,7 @@ function ProtoStage({ item, viewport, version, edit, frameRef }) {
         </button>
       </div>
       <div className="max-w-full flex-1 min-h-[600px] bg-white rounded-lg shadow-[0_0_0_1px_rgba(23,23,26,0.07),0_12px_40px_rgba(23,23,26,0.10)] overflow-hidden relative" style={{ width }}>
-        {notBuilt && item.thumb.status === 'failed' ? (
+        {notBuilt ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center p-8 text-ink-3">
             <Alert size={18} />
             <div className="font-medium text-ink">Not built yet</div>
@@ -429,12 +429,12 @@ function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast })
 
       {(item.kind === 'proto' || item.kind === 'video') && (
         <div className="flex items-center gap-2 text-[12px] text-muted">
-          {item.thumb.status === 'capturing' || item.thumb.status === 'queued' ? (
+          {item.thumbState === 'capturing' || item.thumbState === 'queued' ? (
             <>
               <Spinner size={11} />
               <span className="flex-1">Capturing thumbnail</span>
             </>
-          ) : item.thumb.status === 'failed' ? (
+          ) : item.thumbState === 'failed' ? (
             <span className="flex-1 text-warn-ink">Thumbnail failed: {item.thumb.error}</span>
           ) : (
             <span className="flex-1">Thumbnail captured {item.thumb.at ? stamp(item.thumb.at).toLowerCase() : ''}</span>

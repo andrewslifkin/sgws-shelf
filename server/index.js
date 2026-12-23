@@ -53,8 +53,8 @@ function present(item) {
     displayPath: tildify(item.path),
     sidecarName: sidecarName(item),
     root: tildify(item.root),
-    thumbUrl: item.kind !== 'docx' && (item.thumb.status === 'done' || item.kind === 'images') ? `/api/thumbs/${item.id}?v=${item.thumb.at || item.mtime}` : null,
   };
+  out.thumbUrl = out.thumbState === 'ready' ? `/api/thumbs/${item.id}?v=${item.thumb.at || item.mtime}` : null;
   // The folder the item sits in, relative to the watched folder it came from.
   // `locationDir` is the filter key; `location` is the readable path segments.
   const dir = item.path === item.root ? item.root : path.dirname(item.path);

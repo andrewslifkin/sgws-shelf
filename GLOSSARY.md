@@ -12,7 +12,9 @@ Terms used in Shelf's code and docs. Add to this when a name gets sharpened.
 
 **canEdit**: whether Shelf may edit and highlight an item's text: an html document that isn't built. A `v1`/`v2` folder item takes `isDoc` from its newest version, and that applies to all its versions. One rule, in `server/itemkind.js`; the document session and the UI both read it.
 
-**describe(item)**: the item kind module's answer for a presented item: `canEdit`, `filterType`, `kindLabel`, `badge`, `typeLine`, `sizeLine`. The UI reads these fields and never re-derives them.
+**thumbState**: what an item's thumbnail is: `none` (docx), `ready` (image sets always; others once captured), else the capture's progress `queued` / `capturing` / `failed`. `thumbUrl` is set exactly when it is `ready`.
+
+**describe(item)**: the item kind module's answer for a presented item: `canEdit`, `filterType`, `kindLabel`, `badge`, `typeLine`, `sizeLine`, `thumbState`. The UI reads these fields and never re-derives them.
 
 **version**: one entry in an item's `versions`: a `v1`/`v2` folder, or a member of a merged group. `versions[0]` is the **latest**, served at the bare `<id>.localhost` host; the others are served at `<id>--<tag>.localhost`.
 

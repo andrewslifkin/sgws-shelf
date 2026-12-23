@@ -4,11 +4,11 @@ import { api, ago, tintFor, initials } from './lib.js';
 const mono = 'font-mono';
 
 export function Thumb({ item, compact = false }) {
-  const st = item.thumb.status;
-  if (item.kind === 'docx') {
+  const st = item.thumbState;
+  if (st === 'none') {
     return <span className={`${mono} absolute inset-0 flex items-center justify-center bg-subtle text-muted ${compact ? 'text-[9px]' : 'text-[13px]'}`}>{item.ext}</span>;
   }
-  if (item.thumbUrl) {
+  if (st === 'ready') {
     return <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable="false" className="absolute inset-0 w-full h-full object-cover object-top" />;
   }
   if (st === 'failed') {
@@ -98,7 +98,7 @@ function Check({ on, label, onToggle, className = '' }) {
 }
 
 function Card({ item, picked, anyPicked, onToggle }) {
-  const failed = item.thumb.status === 'failed' && !item.thumbUrl;
+  const failed = item.thumbState === 'failed';
   const meta = [item.project, item.author, ago(item.mtime)].filter(Boolean);
   return (
     <div className="group flex flex-col gap-2.5 min-w-0">
@@ -121,7 +121,7 @@ function Card({ item, picked, anyPicked, onToggle }) {
           <Thumb item={item} />
           <span className="absolute inset-0 rounded-lg shadow-[inset_0_0_0_1px_rgba(23,23,26,0.06)] pointer-events-none" />
           <span className={`${mono} absolute top-2.5 left-2.5 text-[10.5px] leading-none px-1.5 py-1 rounded bg-white/95 text-ink-2 shadow-[inset_0_0_0_1px_rgba(23,23,26,0.08)]`}>{item.badge}</span>
-          {item.kind === 'video' && item.thumbUrl && (
+          {item.kind === 'video' && item.thumbState === 'ready' && (
             <span className="absolute left-1/2 top-1/2 -ml-5 -mt-5 w-10 h-10 rounded-full bg-[rgba(23,23,26,0.78)] text-white flex items-center justify-center">
               <Play size={14} />
             </span>

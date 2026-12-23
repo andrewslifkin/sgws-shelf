@@ -52,6 +52,17 @@ test('canEdit: only an html document that is not built', () => {
   assert.equal(canEdit({ kind: 'docx', isDoc: true }), false);
 });
 
+test('describe: thumbState by kind and capture status', () => {
+  const st = (kind, status) => describe({ kind, isDoc: kind === 'docx', ext: 'X', images: ['a.png'], size: 1, files: 1, thumb: { status } }).thumbState;
+  for (const status of ['queued', 'capturing', 'failed', 'done']) {
+    assert.equal(st('docx', status), 'none');
+    assert.equal(st('images', status), 'ready', 'an image set shows its first image regardless of capture');
+  }
+  for (const kind of ['proto', 'video']) {
+    assert.deepEqual(['queued', 'capturing', 'failed', 'done'].map((s) => st(kind, s)), ['queued', 'capturing', 'failed', 'ready']);
+  }
+});
+
 test('describe: filter type, labels and badge by kind', () => {
   const proto = { kind: 'proto', isDoc: false, build: false, size: 2048, files: 3 };
   assert.deepEqual(

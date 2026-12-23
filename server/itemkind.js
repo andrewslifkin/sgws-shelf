@@ -98,6 +98,16 @@ function sizeLine(item) {
   return `${bytes(item.size)}${item.files > 1 ? ` · ${item.files} files` : ''}`;
 }
 
+// What the item's thumbnail is: none (docx has nothing to render), ready (an
+// image set shows its first image; others once captured), or the capture's
+// progress: queued, capturing, failed.
+function thumbState(item) {
+  if (item.kind === 'docx') return 'none';
+  if (item.kind === 'images') return 'ready';
+  const s = item.thumb && item.thumb.status;
+  return s === 'done' ? 'ready' : s || 'queued';
+}
+
 // Everything derived from an item's kind, to be spread onto the presented item.
 export function describe(item) {
   return {
@@ -107,5 +117,6 @@ export function describe(item) {
     badge: badge(item),
     typeLine: typeLine(item),
     sizeLine: sizeLine(item),
+    thumbState: thumbState(item),
   };
 }
