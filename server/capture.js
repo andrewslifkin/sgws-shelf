@@ -1,11 +1,10 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
 import { THUMBS, LOGS } from './paths.js';
 import { getConfig } from './config.js';
 import { getItem, setThumb, setMeta } from './db.js';
 import { servedDir, latestOf } from './versions.js';
+import { runBuild } from './build.js';
 
 const queue = [];
 const queued = new Set();
@@ -97,41 +96,6 @@ async function run() {
   scheduleClose();
 }
 
-function runBuild(item, dir) {
-  const cfg = getConfig();
-  const log = logFile(item.id);
-  return new Promise((resolve, reject) => {
-    if (!fs.existsSync(path.join(dir, 'node_modules'))) {
-      fs.writeFileSync(log, `No node_modules in ${dir}\n`);
-      reject(new Error('Dependencies aren’t installed. Run npm install in this folder, then retry.'));
-      return;
-    }
-    const started = Date.now();
-    const out = fs.createWriteStream(log);
-    out.write(`$ ${cfg.build.command}\n# ${dir}\n\n`);
-    const child = spawn(cfg.build.command, {
-      cwd: dir,
-      shell: true,
-      env: { ...process.env, CI: '1', BROWSER: 'none', FORCE_COLOR: '0' },
-    });
-    child.stdout.pipe(out, { end: false });
-    child.stderr.pipe(out, { end: false });
-    const timer = setTimeout(() => child.kill('SIGTERM'), cfg.build.timeout * 1000);
-    child.on('close', (code, signal) => {
-      clearTimeout(timer);
-      const secs = Math.round((Date.now() - started) / 1000);
-      out.end(`\n# exited ${code ?? signal} after ${secs}s\n`);
-      if (signal) reject(new Error(`${cfg.build.command} timed out after ${cfg.build.timeout}s.`));
-      else if (code !== 0) reject(new Error(`${cfg.build.command} exited with code ${code} after ${secs}s.`));
-      else resolve();
-    });
-    child.on('error', (err) => {
-      clearTimeout(timer);
-      reject(err);
-    });
-  });
-}
-
 async function captureItem(item) {
   const cfg = getConfig();
   if (item.kind === 'docx') return; // Chrome can't render these; the card shows a placeholder
@@ -181,7 +145,7 @@ async function captureItem(item) {
     // Prototype: build if needed, then load from its own *.localhost origin.
     if (item.build) {
       const dir = latestOf(item)?.dir ?? item.path;
-      if (cfg.build.enabled) await runBuild(item, dir);
+      if (cfg.build.enabled) await runBuild(dir, cfg.build, logFile(item.id));
       const served = servedDir(item, cfg);
       if (!served.dir) {
         throw new Error(
