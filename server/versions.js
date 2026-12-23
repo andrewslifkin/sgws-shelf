@@ -18,14 +18,30 @@ export class VersionError extends Error {
   }
 }
 
-// The tag as it appears in `<id>--<tag>.localhost`.
-export const safeTag = (tag) => String(tag).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'version';
+// The tag as it appears in `<id>--<tag>.localhost`. Capped so the whole host
+// label (10-char id, `--`, tag) stays under the 63 characters a hostname allows.
+const MAX_TAG = 40;
+export const safeTag = (tag) =>
+  String(tag).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+/, '').slice(0, MAX_TAG).replace(/-+$/, '') || 'version';
+
+// Each prototype is served from its own origin. The bare host is the latest
+// version; `--<tag>` picks another. `protoOrigin` builds the URL and
+// `parseProtoHost` reads a Host header back; they are inverses.
+export const protoOrigin = (id, tag, port) => `http://${id}${tag ? '--' + safeTag(tag) : ''}.localhost:${port}/`;
+
+const PROTO_HOST = /^([a-f0-9]{10})(?:--([a-z0-9-]+))?\.localhost(?::\d+)?$/i;
+export function parseProtoHost(host) {
+  const m = PROTO_HOST.exec(String(host).toLowerCase());
+  return m ? { id: m[1], tag: m[2] || null } : null;
+}
 
 // Hand out `tag`, or `tag-2`, `tag-3`... if another version already took its
 // safe form. `taken` holds the safe forms handed out so far for one item.
 export function claimTag(tag, taken) {
   let t = tag;
-  for (let n = 2; taken.has(safeTag(t)); n++) t = `${tag}-${n}`;
+  // The base is shortened so the suffix survives safeTag's length cap.
+  const base = String(tag).slice(0, MAX_TAG - 5);
+  for (let n = 2; taken.has(safeTag(t)); n++) t = `${base}-${n}`;
   taken.add(safeTag(t));
   return t;
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { safeTag, claimTag, latestOf, versionOf, versionByHost, servedDir, VersionError } from '../server/versions.js';
+import { safeTag, protoOrigin, parseProtoHost, claimTag, latestOf, versionOf, versionByHost, servedDir, VersionError } from '../server/versions.js';
 import { scanRoot } from '../server/scan.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-versions-'));
@@ -71,4 +71,32 @@ test('a built version is served from its output folder, or reports none yet', ()
   assert.equal(servedDir(item, cfg, v1.tag).dir, null, 'no dist yet');
   write('built/v1/dist/index.html', '<p>built</p>');
   assert.equal(servedDir(item, cfg, v1.tag).dir, path.join(tmp, 'built', 'v1', 'dist'));
+});
+
+test('protoOrigin and parseProtoHost are inverses', () => {
+  const id = 'a1b2c3d4e5';
+  assert.equal(protoOrigin(id, null, 4100), 'http://a1b2c3d4e5.localhost:4100/');
+  assert.deepEqual(parseProtoHost('a1b2c3d4e5.localhost:4100'), { id, tag: null });
+  for (const tag of ['v1', 'V1.0 Final', 'Release Candidate #2', '…', 'x'.repeat(200)]) {
+    const host = new URL(protoOrigin(id, tag, 4100)).host;
+    assert.deepEqual(parseProtoHost(host), { id, tag: safeTag(tag) }, tag);
+    assert.ok(host.split('.')[0].length <= 63, 'the host label fits in a hostname');
+  }
+  assert.deepEqual(parseProtoHost('A1B2C3D4E5--V1.localhost:4100'), { id, tag: 'v1' }, 'hosts are case-insensitive');
+});
+
+test('parseProtoHost rejects anything that is not a prototype host', () => {
+  for (const host of ['localhost:4100', '127.0.0.1:4100', 'a1b2c3d4e5.example.com', 'short.localhost', 'a1b2c3d4e5.localhost:abc', 'zzzzzzzzzz.localhost', 'a1b2c3d4e5--.localhost']) {
+    assert.equal(parseProtoHost(host), null, host);
+  }
+});
+
+test('safeTag is capped without leaving a trailing dash', () => {
+  const t = safeTag('a'.repeat(39) + ' b' + 'c'.repeat(20));
+  assert.ok(t.length <= 40 && !t.endsWith('-'), t);
+  // Two long tags that collapse to the same host form still get distinct tags.
+  const taken = new Set();
+  const first = claimTag('x'.repeat(60) + '-1', taken);
+  const second = claimTag('x'.repeat(60) + '-2', taken);
+  assert.notEqual(safeTag(first), safeTag(second));
 });

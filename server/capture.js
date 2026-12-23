@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core';
 import { THUMBS, LOGS } from './paths.js';
 import { getConfig } from './config.js';
 import { getItem, setThumb, setMeta } from './db.js';
-import { servedDir, latestOf } from './versions.js';
+import { servedDir, latestOf, protoOrigin } from './versions.js';
 import { runBuild } from './build.js';
 
 const queue = [];
@@ -155,7 +155,7 @@ async function captureItem(item) {
         );
       }
     }
-    const url = `http://${item.id}.localhost:${cfg.port}/`;
+    const url = protoOrigin(item.id, null, cfg.port);
     await page.goto(url, { waitUntil: 'load', timeout: Number(c.timeout) || 15000 });
     await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(Number(c.settle) || 0);

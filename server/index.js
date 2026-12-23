@@ -7,7 +7,7 @@ import { loadConfig, getConfig, saveConfig } from './config.js';
 import { HOME, tildify } from './paths.js';
 import { allItems, getItem, setStar, setThumb } from './db.js';
 import { groupIdFor } from './ids.js';
-import { servedDir, versionOf, versionByHost, latestOf, safeTag, VersionError } from './versions.js';
+import { servedDir, versionOf, versionByHost, latestOf, protoOrigin, parseProtoHost, VersionError } from './versions.js';
 import { describe } from './itemkind.js';
 import { writeSidecar, mergeItems, changeVersions, sidecarName, SidecarError } from './sidecar.js';
 import { boot, rescan, rescanAll, lastIndexed, onLibraryEvent, LibraryError, applySettings, addFolder, removeFolder } from './library.js';
@@ -43,7 +43,7 @@ onLibraryEvent(broadcast);
 onCaptureEvent(broadcast);
 
 // ---------- helpers ----------
-const itemUrl = (id, tag) => `http://${id}${tag ? '--' + safeTag(tag) : ''}.localhost:${PORT}/`;
+const itemUrl = (id, tag) => protoOrigin(id, tag, PORT);
 
 function present(item) {
   const out = {
@@ -363,8 +363,6 @@ async function api(req, res, url) {
 // ---------- prototypes, each on its own origin ----------
 // http://<id>.localhost:4100/ serves one prototype at "/", so absolute asset
 // paths from Vite and friends work, and storage stays per prototype.
-const PROTO_HOST = /^([a-f0-9]{10})(?:--([a-z0-9-]+))?\.localhost(?::\d+)?$/i;
-
 function servePrototype(req, res, id, tag) {
   const item = getItem(id);
   if (!item || item.kind !== 'proto') {
@@ -394,8 +392,8 @@ function servePrototype(req, res, id, tag) {
 async function handle(req, res) {
   try {
     const host = (req.headers.host || '').toLowerCase();
-    const proto = PROTO_HOST.exec(host);
-    if (proto) return servePrototype(req, res, proto[1], proto[2]);
+    const proto = parseProtoHost(host);
+    if (proto) return servePrototype(req, res, proto.id, proto.tag);
 
     const url = new URL(req.url, `http://localhost:${PORT}`);
     if (url.pathname.startsWith('/api/')) {
