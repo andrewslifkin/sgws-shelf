@@ -100,11 +100,19 @@ export function useDocumentSession({ item, version, frameRef, toast }) {
     return () => window.removeEventListener('message', onMessage);
   });
 
+  // Ask the editor for its edits. Settles once: on its answer, the timeout, or at once if the frame is gone.
   const collect = () =>
     new Promise((resolve) => {
-      pending.current = resolve;
-      frameRef.current.contentWindow.postMessage({ type: 'shelf-edit:collect' }, frameOrigin());
-      setTimeout(() => resolve({ ok: false, error: 'The document didn’t respond.' }), 5000);
+      const win = frameRef.current?.contentWindow;
+      if (!win) return resolve({ ok: false, error: 'The document isn’t open.' });
+      const finish = (r) => {
+        clearTimeout(timer);
+        if (pending.current === finish) pending.current = null;
+        resolve(r);
+      };
+      const timer = setTimeout(() => finish({ ok: false, error: 'The document didn’t respond.' }), 5000);
+      pending.current = finish;
+      win.postMessage({ type: 'shelf-edit:collect' }, frameOrigin());
     });
 
   const save = async () => {

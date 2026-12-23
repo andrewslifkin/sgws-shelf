@@ -349,7 +349,7 @@ function TypeChoice({ item, onPick }) {
 }
 
 function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast }) {
-  const save = (patch) => api.updateItem(item.id, patch).then(() => toast('Saved to shelf.json'), (e) => toast(e.message));
+  const save = (patch) => api.updateItem(item.id, patch).then(() => toast(`Saved to ${item.sidecarName}`), (e) => toast(e.message));
   // The link follows the version on screen, falling back to the item itself.
   const shareUrl = versionFor(item, version)?.shareUrl || item.shareUrl;
   return (
