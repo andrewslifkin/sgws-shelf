@@ -93,19 +93,11 @@ function ProjectRow({ name, n, on, names, onOpen, onRename }) {
   );
 }
 
-export default function Sidebar({ items, config, status, scope, project, tag, tags, location, locations, route, onScope, onProject, onTag, onLocation, onRenameProject, onAddFolder }) {
+export default function Sidebar({ counts, config, status, scope, project, tag, location, route, onScope, onProject, onTag, onLocation, onRenameProject, onAddFolder }) {
   const [allTags, setAllTags] = useState(false);
   const [allLocations, setAllLocations] = useState(false);
   const inBrowse = route.name === 'browse';
-  const recentCount = items.filter((i) => Date.now() - i.mtime < 7 * 86400000).length;
-  const starCount = items.filter((i) => i.starred).length;
-
-  const projects = Object.entries(
-    items.reduce((acc, i) => {
-      if (i.project) acc[i.project] = (acc[i.project] || 0) + 1;
-      return acc;
-    }, {})
-  ).sort((a, b) => a[0].localeCompare(b[0]));
+  const { projects, tags, locations } = counts;
 
   const indexing = status.capture.active;
 
@@ -128,17 +120,17 @@ export default function Sidebar({ items, config, status, scope, project, tag, ta
         <button onClick={() => pick('all')} className={navBtn(inBrowse && !project && !tag && !location && scope === 'all')}>
           <Grid />
           <span className="flex-1">All items</span>
-          <span className={count}>{items.length}</span>
+          <span className={count}>{counts.total}</span>
         </button>
         <button onClick={() => pick('recent')} className={navBtn(inBrowse && !project && !tag && !location && scope === 'recent')}>
           <Clock />
           <span className="flex-1">Recent</span>
-          <span className={count}>{recentCount}</span>
+          <span className={count}>{counts.recent}</span>
         </button>
         <button onClick={() => pick('starred')} className={navBtn(inBrowse && !project && !tag && !location && scope === 'starred')}>
           <Star />
           <span className="flex-1">Starred</span>
-          <span className={count}>{starCount}</span>
+          <span className={count}>{counts.starred}</span>
         </button>
       </nav>
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Folder, Gear, Grid } from './icons.jsx';
 import { api, go, ago, tintFor, dotFor, copyText } from './lib.js';
 import { Thumb } from './Browse.jsx';
+import { searchItems } from './view.js';
 
 function Highlight({ text, q }) {
   if (!q || !text) return text || null;
@@ -23,9 +24,7 @@ export default function Palette({ items, onClose, onAddFolder, onProject, onView
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const match = (i) => !s || [i.title, i.project, i.author, ...(i.tags || [])].some((f) => f && f.toLowerCase().includes(s));
-    const found = items
-      .filter(match)
+    const found = searchItems(items, q)
       .sort((a, b) => b.mtime - a.mtime)
       .slice(0, s ? 8 : 6)
       .map((it) => ({ kind: 'item', key: it.id, item: it }));

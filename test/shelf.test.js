@@ -66,6 +66,8 @@ function raw(method, p, text) {
 }
 const items = async () => (await call('GET', `${base}/api/state`)).json.items;
 const byTitle = async (t) => (await items()).find((i) => i.title === t);
+// By file, for tests after the merge one: a merge can hand a title to the other file.
+const byRel = async (rel) => (await items()).find((i) => i.rel === rel);
 async function until(fn, ms = 8000) {
   const end = Date.now() + ms;
   for (;;) {
@@ -298,20 +300,20 @@ test('folders: a missing folder is refused; a real one is scanned, then removed'
 });
 
 test('renaming a project changes what is shown, and renaming back restores it', async () => {
-  const a = await byTitle('Alpha');
+  const a = await byRel('a.html');
   assert.equal(a.project, 'P');
   assert.equal((await api('POST', 'projects/rename', { from: 'P', to: '' })).status, 400);
   assert.equal((await api('POST', 'projects/rename', { from: 'P', to: 'Q' })).status, 200);
-  assert.equal((await byTitle('Alpha')).project, 'Q');
+  assert.equal((await byRel('a.html')).project, 'Q');
   assert.equal(JSON.parse(fs.readFileSync(path.join(work, 'a.html.shelf.json'), 'utf8')).project, 'P', 'the file is not touched');
   assert.equal((await api('POST', 'projects/rename', { from: 'Q', to: 'P' })).status, 200);
-  assert.equal((await byTitle('Alpha')).project, 'P');
+  assert.equal((await byRel('a.html')).project, 'P');
   assert.deepEqual((await api('GET', 'config')).json.projectAliases, {});
 });
 
 test('bulk edit writes every sidecar once', async () => {
-  const a = await byTitle('Alpha');
-  const b = await byTitle('B');
+  const a = await byRel('a.html');
+  const b = await byRel('b.html');
   const none = await api('POST', 'items/bulk', { ids: [a.id], patch: { title: 'nope' } });
   assert.equal(none.status, 400, 'only project, type and tags are bulk-editable');
   const r = await api('POST', 'items/bulk', { ids: [a.id, b.id, 'missing'], patch: { addTags: ['bulk'] } });

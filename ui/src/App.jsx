@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, useLibrary, useRoute, usePref, go } from './lib.js';
+import { filterLibrary, libraryCounts } from './view.js';
 import Sidebar from './Sidebar.jsx';
 import Browse from './Browse.jsx';
 import Viewer from './Viewer.jsx';
@@ -79,18 +80,6 @@ function AddFolder({ onClose, onAdded }) {
   );
 }
 
-// Sorts folders by path so each is followed by its subfolders, and labels each
-// one relative to its nearest listed parent (the full path if it has none).
-function nestLocations(list) {
-  const sorted = [...list].sort((a, b) => a.dir.localeCompare(b.dir));
-  const out = [];
-  for (const l of sorted) {
-    const parent = [...out].reverse().find((p) => l.dir.startsWith(p.dir + '/'));
-    out.push({ ...l, level: parent ? parent.level + 1 : 0, label: (parent ? l.segments.slice(parent.segments.length) : l.segments).join(' / ') });
-  }
-  return out;
-}
-
 export default function App() {
   const { state, error, refresh } = useLibrary();
   const route = useRoute();
@@ -123,30 +112,10 @@ export default function App() {
 
   // Browse filtering. The same order drives J/K in the viewer.
   const { visible, chips, heading } = useMemo(() => {
-    let pool = items;
-    if (scope === 'starred') pool = pool.filter((i) => i.starred);
-    if (scope === 'recent') pool = pool.filter((i) => Date.now() - i.mtime < 7 * 86400000);
-    if (project) pool = pool.filter((i) => i.project === project);
-    if (tag) pool = pool.filter((i) => (i.tags || []).includes(tag));
-    if (location) pool = pool.filter((i) => i.locationDir === location);
-    const s = q.trim().toLowerCase();
-    if (s) pool = pool.filter((i) => [i.title, i.project, i.author, i.rel, ...(i.tags || [])].some((f) => f && f.toLowerCase().includes(s)));
-    const by = {
-      modified: (a, b) => b.mtime - a.mtime,
-      name: (a, b) => a.title.localeCompare(b.title),
-      project: (a, b) => (a.project || '~').localeCompare(b.project || '~') || b.mtime - a.mtime,
-    }[sort];
-    pool = [...pool].sort(by);
-    const n = (k) => (k === 'all' ? pool.length : pool.filter((i) => i.filterType === k).length);
+    const { visible, chips } = filterLibrary(items, { scope, project, tag, location, type, q, sort }, Date.now());
     return {
-      visible: type === 'all' ? pool : pool.filter((i) => i.filterType === type),
-      chips: [
-        { key: 'all', label: 'All', count: n('all') },
-        { key: 'doc', label: 'Documents', count: n('doc') },
-        { key: 'proto', label: 'Prototypes', count: n('proto') },
-        { key: 'images', label: 'Images', count: n('images') },
-        { key: 'video', label: 'Video', count: n('video') },
-      ],
+      visible,
+      chips,
       heading:
         [project, tag && `#${tag}`, location && items.find((i) => i.locationDir === location)?.location.join(' / ')].filter(Boolean).join(' · ') ||
         { all: 'All items', recent: 'Recent', starred: 'Starred' }[scope],
@@ -162,22 +131,8 @@ export default function App() {
     setScope('all');
   }, [setType, setProject, setTag, setLocation, setScope]);
 
-  // Names for the project / tag pickers, and tag counts for the sidebar.
-  const { projectNames, tagCounts, locations } = useMemo(() => {
-    const counts = {};
-    const where = new Map();
-    for (const i of items) {
-      for (const t of i.tags || []) counts[t] = (counts[t] || 0) + 1;
-      const w = where.get(i.locationDir) || { dir: i.locationDir, segments: i.location, n: 0 };
-      w.n += 1;
-      where.set(i.locationDir, w);
-    }
-    return {
-      locations: nestLocations([...where.values()]),
-      projectNames: [...new Set(items.map((i) => i.project).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-      tagCounts: Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
-    };
-  }, [items]);
+  // What the sidebar counts, and the names for the project / tag pickers.
+  const counts = useMemo(() => libraryCounts(items, Date.now()), [items]);
 
   // Renaming a project only changes how it's shown (an alias kept in Shelf's
   // own config), so no files are touched. Renaming onto an existing name merges.
@@ -222,12 +177,12 @@ export default function App() {
   const overlays = (
     <>
       <datalist id="shelf-projects">
-        {projectNames.map((p) => (
+        {counts.projects.map(([p]) => (
           <option key={p} value={p} />
         ))}
       </datalist>
       <datalist id="shelf-tags">
-        {tagCounts.map(([t]) => (
+        {counts.tags.map(([t]) => (
           <option key={t} value={t} />
         ))}
       </datalist>
@@ -274,15 +229,13 @@ export default function App() {
   return (
     <div className="h-screen flex bg-ground">
       <Sidebar
-        items={items}
+        counts={counts}
         config={state.config}
         status={state.status}
         scope={scope}
         project={project}
         tag={tag}
-        tags={tagCounts}
         location={location}
-        locations={locations}
         onLocation={setLocation}
         route={route}
         onScope={setScope}
