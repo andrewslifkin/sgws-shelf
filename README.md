@@ -4,6 +4,8 @@ A local library for the prototypes, screenshots and recordings you and your team
 
 Everything stays on your machine. The server only listens on `127.0.0.1`, fonts are bundled, and nothing is sent anywhere.
 
+> **Internal tool for SGWS teams.** No license is granted for use outside SGWS.
+
 ## Requirements
 
 - macOS (Linux works, minus Reveal in Finder and the folder picker). Windows isn't supported.
@@ -13,8 +15,8 @@ Everything stays on your machine. The server only listens on `127.0.0.1`, fonts 
 ## Setup
 
 ```sh
-git clone https://github.com/sgwshub/design-dev-shelf.git
-cd design-dev-shelf
+git clone https://github.com/andrewslifkin/sgws-shelf.git
+cd sgws-shelf
 npm install
 npm start
 ```
