@@ -1,1 +1,12 @@
-{ "notes": "Order summary rail, quantity stepper" }
+{
+  "title": "Checkout flow",
+  "project": "Storefront",
+  "author": "Example",
+  "tags": [
+    "checkout",
+    "sample"
+  ],
+  "notes": "Order summary rail, quantity stepper. Sample artifact: delete the examples folder from Settings once you've added your own.",
+  "group": "checkout-flow",
+  "latest": true
+}

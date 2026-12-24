@@ -1,6 +1,6 @@
 # Shelf
 
-A local library for the prototypes, screenshots and recordings you and your team make. It watches folders on your Mac, captures thumbnails in headless Chrome, and gives you a fast grid to browse, search and open them.
+A local library for the artifacts you and your team make: HTML prototypes, dashboards and reports, plus screenshots and recordings. It watches folders on your Mac, captures thumbnails in headless Chrome, and gives you a fast grid to browse, search and open them.
 
 Everything stays on your machine. The server only listens on `127.0.0.1`, fonts are bundled, and nothing is sent anywhere.
 
@@ -66,19 +66,20 @@ Two things to know:
 
 Each teammate runs their own Shelf against the same synced folder. `shelf.json` files sync with the work, so titles, tags and notes match for everyone. Stars and thumbnails stay per machine.
 
-## What becomes an item
+## What becomes an artifact
 
-| On disk | Item |
+| On disk | Artifact |
 |---|---|
-| A folder with `index.html` | Prototype, served live in the viewer |
-| A folder with `package.json` and a `build` script | Prototype, built before capture (see below) |
-| An `.html` file in a folder that has no `index.html` | One prototype per file, served from its folder so relative assets load |
-| Sibling folders `v1/`, `v2/`… under one parent | One prototype with versions, newest first |
+| A folder with `index.html` | HTML artifact, served live in the viewer |
+| A folder with `package.json` and a `build` script | HTML artifact, built before capture if you turn building on (see below) |
+| An `.html` file in a folder that has no `index.html` | One HTML artifact per file, served from its folder so relative assets load |
 | Images (png, jpg, webp, gif, avif) in one folder | One image set |
-| A video (mp4, mov, webm, m4v) | One item per file |
-| A Word file (`.docx`) | One document item. There's no preview; open it or copy its link |
+| A video (mp4, mov, webm, m4v) | One artifact per file |
+| A Word file (`.docx`) | One Word artifact. There's no preview; open it or copy its link |
 
-A prototype folder isn't searched any deeper. Ignore patterns (Settings) skip folders and files anywhere.
+An HTML folder isn't searched any deeper. Folders named `v1/`, `v2/`… are separate artifacts; merge them yourself (see Versions). Ignore patterns (Settings) skip folders and files anywhere.
+
+Shelf never changes an artifact. The only files it writes are `shelf.json` details next to your work.
 
 ## shelf.json
 
@@ -92,51 +93,37 @@ Optional. Without one, Shelf uses the folder name as the title and the first fol
   "tags": ["cart", "mvp"],
   "notes": "New quantity stepper",
   "entry": "prototype.html",
-  "version": "v3",
   "capture": { "width": 390, "height": 844, "settle": 1500 }
 }
 ```
 
-- Folder items: `shelf.json` inside the folder.
+- Folders: `shelf.json` inside the folder.
 - Videos and single html files: `<file>.shelf.json` next to the file, e.g. `walkthrough.mp4.shelf.json`.
 - `entry` points at an html file other than `index.html`.
-- `version` in a version folder's `shelf.json` overrides the folder name.
 - `capture` overrides thumbnail settings for that item.
 
 ## Organizing
 
-- **One item:** open it and edit Project or Tags in the side panel. Both suggest values already in use.
-- **Many items:** tick the checkbox on a card (or row in list view). Shift-click extends from the last one you ticked. A bar appears to set a project, reset it to the folder name, or add or remove a tag on all of them. Esc clears the selection.
+- **One artifact:** open it and edit Project or Tags in the side panel. Both suggest values already in use.
+- **Many artifacts:** tick the checkbox on a card (or row in list view). Shift-click extends from the last one you ticked. A bar appears to set a project, reset it to the folder name, or add or remove a tag on all of them. Esc clears the selection.
 - **Filter by tag:** click a tag in the sidebar.
-- **Browse by folder:** the sidebar's Locations list shows the real folders your items sit in, with counts. Click one, or click an item's Location in list view. It isn't affected by projects, tags or renames. The full path is the tooltip.
-- **Rename a project:** hover it in the sidebar and click the pencil. Renaming to a name that already exists offers to merge. This is an alias kept in `config.json` on your Mac (`projectAliases`), so no files change, new files in the same folder show under the new name, and teammates still see the original. Rename it back to remove the alias.
+- **Browse by folder:** the sidebar's Locations list shows the real folders your artifacts sit in, with counts. Click one, or click an artifact's Location in list view. It isn't affected by projects or tags. The full path is the tooltip.
 
-A project you set overrides the one Shelf derives from the folder name, so you can regroup items without moving files. Everything saves to `shelf.json`, so teammates see it too.
-
-## Documents: highlights and text edits
-
-An `.html` file that is mostly text (few buttons and inputs, little script) is treated as a **document** instead of a prototype. You can force either way with `"type": "document"` or `"type": "prototype"` in its `shelf.json`, or by changing the type in the item's side panel.
-
-In the viewer, a document gets two extras:
-
-- **Highlights.** Select text to highlight it in a colour and add a note. Highlights are private to your Mac, stored in Shelf's data folder and never written into the file. They re-anchor by the text they cover, so they survive edits; ones whose text is gone are listed as not found.
-- **Edit text.** Fix typos in place. Shelf changes only the text you edited and leaves the rest of the file byte-for-byte as it was. It refuses rather than guess if the file doesn't line up, or if it changed on disk since you started (for example a OneDrive sync). Each save first copies the file into `backups/` in Shelf's data folder (the last 10 are kept), and **Revert last edit** puts the newest one back.
-
-Editing changes your real file, so on a shared OneDrive folder your teammates receive the edit.
+A project you set overrides the one Shelf derives from the folder name, so you can regroup artifacts without moving files. To change a project for everyone, tick its artifacts and set a new project. Everything saves to `shelf.json`, so teammates see it too.
 
 ## Versions of the same work
 
-Tick two or more prototypes and use **Merge as versions** to fold them into one item. The newest becomes the latest. Open the item to switch between versions, **Pin as latest** on another, or **Unmerge**. Details you'd set on any of the files are kept, and tags are combined. Merging writes a `group` id into each file's `shelf.json`, so teammates see the same grouping. Files must be in the same watched folder.
-
-(Folders named `v1/`, `v2/`… are grouped automatically, as above.)
+Tick two or more HTML artifacts and use **Merge as versions** to fold them into one. The newest becomes the latest. Open the artifact to switch between versions, **Pin as latest** on another, or **Unmerge**. Details you'd set on any of the files are kept, and tags are combined. Merging writes a `group` id into each file's `shelf.json`, so teammates see the same grouping. Files must be in the same watched folder.
 
 ## Build before capture
 
-For a folder with a `package.json` build script, Shelf runs `npm run build` in it, then serves the first of `dist/`, `build/` or `out/` that has an `index.html`. The command, output folders and timeout are in Settings.
+Off by default, because it runs code from your watched folders. Turn it on in Settings.
+
+For a folder with a `package.json` build script, Shelf then runs `npm run build` in it, and serves the first of `dist/`, `build/` or `out/` that has an `index.html`. The command, output folders and timeout are in `config.json` (`build.command`, `build.outDirs`, `build.timeout`).
 
 It only builds where `node_modules` already exists. Shelf never runs `npm install` for you. Build output and `shelf.json` are left out of change detection, so a build never triggers another capture.
 
-Each prototype is served from its own origin, `http://<id>.localhost:4100/`. Absolute asset paths from Vite and friends work, and localStorage stays separate per prototype. Chrome, Edge and Firefox resolve `*.localhost` on their own. If Safari won't open one, use Chrome.
+Each HTML artifact is served from its own origin, `http://<id>.localhost:4100/`. Absolute asset paths from Vite and friends work, and localStorage stays separate per artifact. Chrome, Edge and Firefox resolve `*.localhost` on their own. If Safari won't open one, use Chrome.
 
 ## Where data lives
 
@@ -157,12 +144,14 @@ Keep this out of OneDrive or iCloud. Thumbnails are copies of your work. Set `SH
 - `port`, default 4100. `SHELF_PORT` also works.
 - `chrome.executablePath` points at a specific Chrome or Chromium. `SHELF_CHROME` also works.
 - `capture.scale`, default 1. 2 is sharper but makes files 4x bigger.
+- `capture.width`, `capture.height`, `capture.settle` (ms to wait after the page goes quiet), `capture.quiet` (seconds a folder must stop changing before a re-capture) and `capture.timeout`. A single artifact can override these with `capture` in its `shelf.json`.
 
 ## Security
 
 - The server binds to loopback only (`127.0.0.1` and `::1`).
 - API calls must come from the Shelf UI itself. Other websites in your browser can't trigger actions, and DNS rebinding is blocked by a host check.
-- Builds run your project's own build script with your user's permissions. Only watch folders whose code you trust.
+- Shelf never modifies an artifact; it only writes `shelf.json` details.
+- Building is off until you turn it on. When it's on, it runs your project's own build script with your user's permissions, so only watch folders whose code you trust.
 
 ## Keyboard
 
@@ -170,7 +159,7 @@ Keep this out of OneDrive or iCloud. Thumbnails are copies of your work. Set `SH
 |---|---|---|
 | ⌘K | anywhere | Quick find |
 | ↵ / ⌘↵ / ⌘C | quick find | open / open in browser / copy path |
-| J / K | viewer | next / previous item |
+| J / K | viewer | next / previous artifact |
 | ← → | image set | next / previous image |
 | Space | video | play / pause |
 | Esc | viewer | back to the grid |
@@ -197,6 +186,7 @@ scripts/  Launch agent installer
 ## Troubleshooting
 
 - **"Could not start Chrome"**: install Google Chrome, or set `chrome.executablePath` in `config.json`.
+- **A built project shows "building is turned off"**: turn on Build before capture in Settings.
 - **A build fails**: open the build log from the card or the viewer. If it fails because it needs packages, run `npm install` in that folder yourself.
 - **Port in use**: set `SHELF_PORT=4200` or change `port` in `config.json`.
 - **Thumbnails say "Could not start Chrome"**: everything else still works. Install Chrome or set the path, then use Settings → Rebuild and re-capture.
