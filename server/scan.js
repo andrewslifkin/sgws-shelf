@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import picomatch from 'picomatch';
 import { readSidecar, sidecarFor, parseSidecar } from './sidecar.js';
-import { isDocument } from './itemkind.js';
 import { claimTag } from './versions.js';
 import { idFor, groupIdFor } from './ids.js';
 
@@ -135,7 +134,6 @@ export function scanRoot(root, cfg) {
       hasSidecar: fs.existsSync(sidecar),
       titled: sc.titled,
       type: sc.type,
-      isDoc: kind === 'docx',
       group: sc.group,
       latest: sc.latest,
     };
@@ -170,7 +168,6 @@ export function scanRoot(root, cfg) {
         ...item0,
         entry: v.entry,
         build: v.build,
-        isDoc: !v.build && isDocument(item0.type, path.join(dir, v.entry)),
         versions: [],
         mtime: v.mtime,
         size: v.size,
@@ -202,7 +199,6 @@ export function scanRoot(root, cfg) {
         ...parent,
         entry: cur.entry,
         build: cur.build,
-        isDoc: !cur.build && isDocument(parent.type, path.join(cur.dir, cur.entry)),
         versions: versionDirs.map(({ tag, dir: d, entry, note, mtime, build }) => ({ tag, dir: d, entry, note, mtime, build })),
         mtime: cur.mtime,
         size: cur.size,
@@ -271,7 +267,6 @@ export function scanRoot(root, cfg) {
       const item0 = base('proto', abs, e.name, true);
       items.push({
         ...item0,
-        isDoc: isDocument(item0.type, abs),
         single: true,
         entry: e.name,
         build: false,

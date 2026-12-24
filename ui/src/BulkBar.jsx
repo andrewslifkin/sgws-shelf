@@ -106,15 +106,6 @@ export default function BulkBar({ ids, total, onSelectAll, onClear, onChanged })
         Merge as versions
       </button>
 
-      <div className="flex items-center gap-1.5">
-        <button type="button" disabled={busy} onClick={() => run({ type: 'document' })} title="Show the selected html files under Documents" className={btn}>
-          Mark as document
-        </button>
-        <button type="button" disabled={busy} onClick={() => run({ type: 'prototype' })} title="Show the selected html files under Prototypes" className={btn}>
-          Mark as prototype
-        </button>
-      </div>
-
       {msg && <span className="text-warn-ink max-w-[320px]">{msg}</span>}
 
       <button onClick={onClear} aria-label="Clear selection" className="w-8 h-8 -mr-1 rounded-md flex items-center justify-center text-ink-3 hover:bg-hover/60">

@@ -1,69 +1,14 @@
-// What kind of thing an item is, and what follows from that. One module owns
-// the rules so the server and the UI can't disagree:
+// What kind of thing an artifact is, and what follows from that. One module
+// owns the rules so the server and the UI can't disagree:
 //
 //   kind    the physical format: proto (html page or folder), images, video, docx
-//   isDoc   the role: an html page read as a document, or any .docx
 //
-// `isDocument` runs at scan time and decides `isDoc` for html. `describe` runs
-// when an item is presented and returns everything derived from it (labels,
-// whether it can be edited, which type filter it falls under), so the UI reads
-// fields and never re-derives them. `canEdit` is also what the document
-// session checks before it touches a file.
-import fs from 'node:fs';
-import { readSidecar } from './sidecar.js';
+// `describe` runs when an artifact is presented and returns everything derived
+// from its kind (labels, badge, size, thumbnail state), so the UI reads fields
+// and never re-derives them. What an artifact is called by its author
+// (prototype, dashboard...) is its `type`, which is never guessed from content.
 
-// Is this html a written document rather than a prototype? Order: the type
-// set in Shelf, then the `contentType` in a neighbouring <file>.meta.json, then
-// a guess: few buttons and inputs, and no more script than text.
-const CONTROLS = /<(button|input|select|textarea)\b|\sonclick=/gi;
-
-export function looksLikeDocument(file) {
-  let html;
-  try {
-    const fd = fs.openSync(file, 'r');
-    const buf = Buffer.alloc(1_000_000);
-    html = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0));
-    fs.closeSync(fd);
-  } catch {
-    return false;
-  }
-  let scripts = 0;
-  const body = html
-    .replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (_, attrs, code) => {
-      scripts += code.length + (/\ssrc=/i.test(attrs) ? 5000 : 0);
-      return ' ';
-    })
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ');
-  const controls = (body.match(CONTROLS) || []).length;
-  const text = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').length;
-  return controls < 5 && scripts <= text;
-}
-
-// `type` is the sidecar's `type` ('document' | 'prototype' | undefined);
-// `file` is the html file itself.
-export function isDocument(type, file) {
-  if (type === 'document') return true;
-  if (type === 'prototype') return false;
-  const meta = readSidecar(file + '.meta.json');
-  if (typeof meta.contentType === 'string') return meta.contentType === 'document';
-  return looksLikeDocument(file);
-}
-
-const KIND_LABEL = { proto: 'Prototype', images: 'Image set', video: 'Video', docx: 'Document' };
-
-// Only an html document can be edited or highlighted, and not a built
-// prototype (it has no source to edit). A folder item (v1, v2, ...) takes its
-// classification from its newest version, and that applies to every version.
-export function canEdit(item) {
-  return item.kind === 'proto' && !!item.isDoc && !item.build;
-}
-
-// The type chips are single-select: documents (html and docx) cut across kinds,
-// prototypes are html that isn't one.
-function filterType(item) {
-  if (item.isDoc) return 'doc';
-  return item.kind;
-}
+const KIND_LABEL = { proto: 'HTML', images: 'Image set', video: 'Video', docx: 'Word file' };
 
 function bytes(n) {
   if (!n && n !== 0) return '';
@@ -87,7 +32,7 @@ function badge(item) {
 }
 
 function typeLine(item) {
-  if (item.kind === 'proto') return item.build ? 'Prototype, built' : 'HTML prototype';
+  if (item.kind === 'proto') return item.build ? 'Built HTML project' : 'HTML page';
   if (item.kind === 'images') return `Image set · ${item.images.length} ${item.images[0].split('.').pop().toUpperCase()}`;
   if (item.kind === 'docx') return `Word document · ${item.ext}`;
   return `Video · ${item.ext}`;
@@ -111,9 +56,7 @@ function thumbState(item) {
 // Everything derived from an item's kind, to be spread onto the presented item.
 export function describe(item) {
   return {
-    canEdit: canEdit(item),
-    filterType: filterType(item),
-    kindLabel: item.isDoc ? 'Document' : KIND_LABEL[item.kind],
+    kindLabel: KIND_LABEL[item.kind],
     badge: badge(item),
     typeLine: typeLine(item),
     sizeLine: sizeLine(item),

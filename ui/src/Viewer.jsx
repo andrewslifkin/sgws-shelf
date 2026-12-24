@@ -303,23 +303,6 @@ function Notes({ value, onSave }) {
 
 const secondaryBtn = 'flex-1 min-w-0 h-9 px-2 border border-line-2 rounded-lg bg-white font-medium whitespace-nowrap hover:bg-panel';
 
-// Whether an html file counts as a document or a prototype. Auto lets Shelf
-// guess; the guess is shown as the current answer so you can see what it chose.
-function TypeChoice({ item, onPick }) {
-  const opts = [
-    { value: '', label: 'Auto' },
-    { value: 'document', label: 'Document' },
-    { value: 'prototype', label: 'Prototype' },
-  ];
-  const cur = item.type || '';
-  return (
-    <div className="flex flex-col gap-1">
-      <Segmented label="Treat as" options={opts} value={cur} onChange={onPick} />
-      {!cur && <span className="text-[11.5px] text-muted">Shelf guesses: {item.isDoc ? 'document' : 'prototype'}</span>}
-    </div>
-  );
-}
-
 function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
   const save = (patch) => api.updateItem(item.id, patch).then(() => toast(`Saved to ${item.sidecarName}`), (e) => toast(e.message));
   // The link follows the version on screen, falling back to the item itself.
@@ -368,14 +351,6 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
       <dl className="m-0 grid grid-cols-[84px_minmax(0,1fr)] gap-y-2.5 gap-x-3 items-baseline">
         <dt className="text-muted">Type</dt>
         <dd className="m-0">{item.typeLine}</dd>
-        {item.kind === 'proto' && (
-          <>
-            <dt className="text-muted">Treat as</dt>
-            <dd className="m-0">
-              <TypeChoice item={item} onPick={(type) => save({ type })} />
-            </dd>
-          </>
-        )}
         {item.kind === 'proto' && (
           <>
             <dt className="text-muted">Entry</dt>

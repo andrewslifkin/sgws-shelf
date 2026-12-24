@@ -15,7 +15,7 @@ const item = (over = {}) => ({
   tags: [],
   starred: false,
   mtime: NOW - DAY,
-  filterType: 'proto',
+  kind: 'proto',
   locationDir: '/root',
   location: ['root'],
   ...over,
@@ -25,8 +25,8 @@ const filters = (over = {}) => ({ scope: 'all', project: null, tag: null, locati
 
 const lib = [
   item({ title: 'Checkout', project: 'Shop', author: 'Ann', rel: 'shop/checkout.html', tags: ['flow', 'mobile'], mtime: NOW - 2 * DAY, starred: true, locationDir: '/root/shop', location: ['root', 'shop'] }),
-  item({ title: 'Brief', project: 'Shop', rel: 'shop/brief.html', filterType: 'doc', mtime: NOW - 10 * DAY, tags: ['flow'], locationDir: '/root/shop', location: ['root', 'shop'] }),
-  item({ title: 'Clip', project: 'Promo', rel: 'promo/clip.mp4', filterType: 'video', mtime: NOW - 1 * DAY, locationDir: '/root/promo', location: ['root', 'promo'] }),
+  item({ title: 'Brief', project: 'Shop', rel: 'shop/brief.html', kind: 'docx', mtime: NOW - 10 * DAY, tags: ['flow'], locationDir: '/root/shop', location: ['root', 'shop'] }),
+  item({ title: 'Clip', project: 'Promo', rel: 'promo/clip.mp4', kind: 'video', mtime: NOW - 1 * DAY, locationDir: '/root/promo', location: ['root', 'promo'] }),
   item({ title: 'Loose', rel: 'loose.html', mtime: NOW - 5 * DAY }),
 ];
 
@@ -56,7 +56,7 @@ test('filterLibrary: each filter alone', () => {
   assert.deepEqual(run({ project: 'Shop' }), ['Checkout', 'Brief']);
   assert.deepEqual(run({ tag: 'flow' }), ['Checkout', 'Brief']);
   assert.deepEqual(run({ location: '/root/promo' }), ['Clip']);
-  assert.deepEqual(run({ type: 'doc' }), ['Brief']);
+  assert.deepEqual(run({ type: 'docx' }), ['Brief']);
   assert.deepEqual(run({ q: 'shop' }), ['Checkout', 'Brief']);
 });
 
@@ -81,10 +81,11 @@ test('filterLibrary: does not modify what it is given', () => {
 
 test('chips: counts follow every filter except the type chip', () => {
   const chips = (over) => Object.fromEntries(filterLibrary(lib, filters(over), NOW).chips.map((c) => [c.key, c.count]));
-  assert.deepEqual(chips({}), { all: 4, doc: 1, proto: 2, images: 0, video: 1 });
-  assert.deepEqual(chips({ project: 'Shop' }), { all: 2, doc: 1, proto: 1, images: 0, video: 0 });
-  assert.deepEqual(chips({ type: 'doc' }), { all: 4, doc: 1, proto: 2, images: 0, video: 1 }, 'picking a chip does not zero the others');
-  assert.deepEqual(filterLibrary(lib, filters(), NOW).chips.map((c) => c.label), ['All', 'Documents', 'Prototypes', 'Images', 'Video']);
+  assert.deepEqual(chips({}), { all: 4, proto: 2, images: 0, video: 1, docx: 1 });
+  assert.deepEqual(chips({ project: 'Shop' }), { all: 2, proto: 1, images: 0, video: 0, docx: 1 });
+  assert.deepEqual(chips({ type: 'docx' }), { all: 4, proto: 2, images: 0, video: 1, docx: 1 }, 'picking a chip does not zero the others');
+  assert.deepEqual(filterLibrary(lib, filters(), NOW).chips.map((c) => c.label), ['All', 'HTML', 'Images', 'Video', 'Word']);
+  assert.deepEqual(titles(filterLibrary(lib, filters({ type: 'doc' }), NOW)), ['Clip', 'Checkout', 'Loose', 'Brief'], 'a chip saved by an older version shows everything');
 });
 
 test('libraryCounts: totals, projects, tags and nested locations', () => {

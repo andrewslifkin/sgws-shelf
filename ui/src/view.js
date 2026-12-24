@@ -23,10 +23,10 @@ const SORTS = {
 
 const CHIPS = [
   { key: 'all', label: 'All' },
-  { key: 'doc', label: 'Documents' },
-  { key: 'proto', label: 'Prototypes' },
+  { key: 'proto', label: 'HTML' },
   { key: 'images', label: 'Images' },
   { key: 'video', label: 'Video' },
+  { key: 'docx', label: 'Word' },
 ];
 
 // Browse: the items to show, in order (the same order drives J/K in the
@@ -40,9 +40,11 @@ export function filterLibrary(items, { scope = 'all', project = null, tag = null
   if (tag) pool = pool.filter((i) => (i.tags || []).includes(tag));
   if (location) pool = pool.filter((i) => i.locationDir === location);
   pool = searchItems(pool, q).sort(SORTS[sort] || SORTS.modified);
-  const count = (key) => (key === 'all' ? pool.length : pool.filter((i) => i.filterType === key).length);
+  const count = (key) => (key === 'all' ? pool.length : pool.filter((i) => i.kind === key).length);
+  // A saved chip that no longer exists (an older version's "Documents") shows everything.
+  const chip = CHIPS.some((c) => c.key === type) ? type : 'all';
   return {
-    visible: type === 'all' ? pool : pool.filter((i) => i.filterType === type),
+    visible: chip === 'all' ? pool : pool.filter((i) => i.kind === chip),
     chips: CHIPS.map((c) => ({ ...c, count: count(c.key) })),
   };
 }
