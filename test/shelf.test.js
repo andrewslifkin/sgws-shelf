@@ -175,37 +175,6 @@ test('merge, pin and unmerge version groups', async () => {
   assert.equal(sc('b.html.shelf.json').latest, undefined);
 });
 
-test('a document session: injected scripts, edit, stale refusal, revert, highlights', async () => {
-  const doc = await byTitle('Doc');
-  assert.equal(doc.isDoc, true);
-  const page = (q) => call('GET', `http://${doc.id}.localhost:${port}/${q}`);
-  assert.doesNotMatch((await page('')).text, /data-shelf-ui/);
-  assert.match((await page('?shelf-view=1')).text, /__SHELF_HL__/);
-  const edit = (await page('?shelf-edit=1')).text;
-  assert.match(edit, /__SHELF_EDIT__/);
-  assert.equal(fs.readFileSync(path.join(work, 'doc.html'), 'utf8').includes('data-shelf-ui'), false);
-  const mtime = Number(/"mtime":([\d.]+)/.exec(edit)[1]);
-
-  assert.deepEqual((await api('GET', `items/${doc.id}/edit`)).json, { backup: null });
-  assert.equal((await api('POST', `items/${doc.id}/edit`, { mtime: 1, edits: [] })).status, 409);
-  assert.equal((await api('POST', `items/${doc.id}/edit`, { mtime, edits: [{ index: 1, original: 'nope', text: 'x' }] })).status, 400);
-
-  const before = fs.readFileSync(path.join(work, 'doc.html'), 'utf8');
-  const saved = await api('POST', `items/${doc.id}/edit`, { mtime, edits: [{ index: 1, original: 'Hello world', text: 'Hi there' }] });
-  assert.deepEqual(saved.json, { edits: 1, removed: 0 });
-  assert.equal(fs.readFileSync(path.join(work, 'doc.html'), 'utf8'), before.replace('Hello world', 'Hi there'));
-  assert.ok((await api('GET', `items/${doc.id}/edit`)).json.backup);
-  assert.equal((await api('POST', `items/${doc.id}/revert`, {})).status, 200);
-  assert.equal(fs.readFileSync(path.join(work, 'doc.html'), 'utf8'), before);
-
-  const added = await api('POST', `items/${doc.id}/highlights`, { op: 'add', highlight: { exact: 'Hello', color: 'blue' } });
-  assert.equal(added.json.highlights.length, 1);
-  assert.equal((await api('GET', `items/${doc.id}/highlights`)).json.highlights[0].exact, 'Hello');
-  assert.equal((await api('POST', `items/${doc.id}/highlights`, { op: 'zz' })).status, 400);
-  const removed = await api('POST', `items/${doc.id}/highlights`, { op: 'remove', id: added.json.highlights[0].id });
-  assert.deepEqual(removed.json.highlights, []);
-});
-
 test('each version is served at its own host, and an unknown version is a 404', async () => {
   const memo = await byTitle('Memo');
   assert.deepEqual(memo.versions.map((v) => v.tag), ['v2', 'v1']);
@@ -215,30 +184,16 @@ test('each version is served at its own host, and an unknown version is a 404', 
   assert.equal((await get(`${memo.id}--v9.localhost`)).status, 404);
 });
 
-test('an older folder version can be edited and reverted; an unknown version is refused', async () => {
-  const memo = await byTitle('Memo');
-  assert.equal(memo.canEdit, true);
-  const file = (v) => path.join(work, 'memo', v, 'index.html');
-  const v1Before = fs.readFileSync(file('v1'), 'utf8');
-  const v2Before = fs.readFileSync(file('v2'), 'utf8');
-  const page = await call('GET', `http://${memo.id}--v1.localhost:${port}/?shelf-edit=1`);
-  const mtime = Number(/"mtime":([\d.]+)/.exec(page.text)[1]);
-  const saved = await api('POST', `items/${memo.id}/edit`, { version: 'v1', mtime, edits: [{ index: 1, original: 'Memo v1', text: 'Memo one' }] });
-  assert.deepEqual(saved.json, { edits: 1, removed: 0 });
-  assert.equal(fs.readFileSync(file('v1'), 'utf8'), v1Before.replace('Memo v1', 'Memo one'));
-  assert.equal(fs.readFileSync(file('v2'), 'utf8'), v2Before, 'the other version is untouched');
-  assert.equal((await api('POST', `items/${memo.id}/revert`, { version: 'v1' })).status, 200);
-  assert.equal(fs.readFileSync(file('v1'), 'utf8'), v1Before);
-  assert.equal((await api('GET', `items/${memo.id}/edit?version=v9`)).status, 404);
-  assert.equal((await api('POST', `items/${memo.id}/edit`, { version: 'v9', mtime: 1, edits: [] })).status, 404);
-});
-
-test('only documents get edit endpoints', async () => {
-  const a = await byTitle('Alpha');
-  assert.equal(a.isDoc, false);
-  assert.equal((await api('GET', `items/${a.id}/edit`)).status, 400);
-  assert.equal((await api('POST', `items/${a.id}/highlights`, { op: 'add', highlight: { exact: 'x' } })).status, 400);
-  assert.doesNotMatch((await call('GET', `http://${a.id}.localhost:${port}/?shelf-view=1`)).text, /data-shelf-ui/);
+test('artifacts are served as they are: no injected scripts, and no edit or highlight endpoints', async () => {
+  const doc = await byTitle('Doc');
+  const before = fs.readFileSync(path.join(work, 'doc.html'), 'utf8');
+  for (const q of ['', '?shelf-edit=1', '?shelf-view=1']) {
+    const page = await call('GET', `http://${doc.id}.localhost:${port}/${q}`);
+    assert.equal(page.text, before);
+  }
+  for (const [method, action] of [['GET', 'edit'], ['POST', 'edit'], ['POST', 'revert'], ['GET', 'highlights'], ['POST', 'highlights']]) {
+    assert.equal((await api(method, `items/${doc.id}/${action}`, method === 'POST' ? {} : undefined)).status, 404);
+  }
 });
 
 test('failed thumbnail capture reports a clear error instead of crashing', async () => {

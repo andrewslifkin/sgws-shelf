@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, PanelRight, External, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
 import { api, go, usePref, stamp, clock, initials, copyText, copyImageOf, useToast, isTyping, versionFor } from './lib.js';
-import { useDocumentSession } from './useDocumentSession.js';
 
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
 const SEG_OFF = 'bg-transparent text-ink-3 hover:text-ink';
@@ -32,7 +31,7 @@ const VIEWPORTS = [
   { value: 'phone', label: 'Phone', hint: '390', width: '390px' },
 ];
 
-function ProtoStage({ item, viewport, version, edit, frameRef }) {
+function ProtoStage({ item, viewport, version }) {
   const [key, setKey] = useState(0);
   const v = versionFor(item, version);
   const url = v ? v.url : item.url;
@@ -44,29 +43,6 @@ function ProtoStage({ item, viewport, version, edit, frameRef }) {
         <span className="w-1.5 h-1.5 rounded-full bg-focus flex-none" />
         <span className={`${mono} text-[11.5px] truncate`}>{url.replace(/^http:\/\//, '')}</span>
         <div className="flex-1" />
-        {edit.can && !edit.editing && (
-          <>
-            {edit.backup && (
-              <button onClick={edit.onRevert} title="Put back the file as it was before your last edit" className="h-7 px-2 text-[12px] text-ink-2 underline underline-offset-2">
-                Revert last edit
-              </button>
-            )}
-            <button onClick={edit.onStart} className="h-7 px-2.5 rounded-md border border-line-2 bg-white text-[12.5px] font-medium text-ink hover:bg-panel">
-              Edit text
-            </button>
-          </>
-        )}
-        {edit.editing && (
-          <>
-            <span className="text-[12px] text-ink-2 truncate">{edit.dirty ? 'Unsaved changes' : 'Click into the text to edit. Hover a block to remove it.'}</span>
-            <button onClick={edit.onCancel} disabled={edit.saving} className="h-7 px-2.5 rounded-md text-[12.5px] text-ink-2 hover:bg-black/5">
-              Cancel
-            </button>
-            <button onClick={edit.onSave} disabled={edit.saving || !edit.dirty} className="h-7 px-2.5 rounded-md bg-ink text-white text-[12.5px] font-medium disabled:opacity-40">
-              {edit.saving ? 'Saving…' : 'Save'}
-            </button>
-          </>
-        )}
         <button onClick={() => setKey((k) => k + 1)} aria-label="Reload preview" className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-black/5">
           <Reload size={14} />
         </button>
@@ -80,10 +56,8 @@ function ProtoStage({ item, viewport, version, edit, frameRef }) {
           </div>
         ) : (
           <iframe
-            key={`${key}${url}${edit.editing}${edit.rev}`}
-            ref={frameRef}
-            src={edit.editing ? `${url}?shelf-edit=1` : edit.can ? `${url}?shelf-view=1` : url}
-            onLoad={edit.editing ? edit.onFrameLoad : edit.can ? edit.onViewLoad : undefined}
+            key={`${key}${url}`}
+            src={url}
             title={item.title}
             className="absolute inset-0 w-full h-full border-0"
           />
@@ -327,8 +301,6 @@ function Notes({ value, onSave }) {
   );
 }
 
-const HL_DOT = { yellow: '#f5c400', green: '#3fbf5f', blue: '#4b9bff', pink: '#f0609f' };
-
 const secondaryBtn = 'flex-1 min-w-0 h-9 px-2 border border-line-2 rounded-lg bg-white font-medium whitespace-nowrap hover:bg-panel';
 
 // Whether an html file counts as a document or a prototype. Auto lets Shelf
@@ -348,7 +320,7 @@ function TypeChoice({ item, onPick }) {
   );
 }
 
-function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast }) {
+function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
   const save = (patch) => api.updateItem(item.id, patch).then(() => toast(`Saved to ${item.sidecarName}`), (e) => toast(e.message));
   // The link follows the version on screen, falling back to the item itself.
   const shareUrl = versionFor(item, version)?.shareUrl || item.shareUrl;
@@ -500,33 +472,6 @@ function Panel({ item, version, onVersion, hl, onPrimary, primaryLabel, toast })
         </div>
       )}
 
-      {hl && hl.list.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center pb-1">
-            <div className="flex-1 text-[12px] text-muted">Highlights · {hl.list.length}</div>
-            <button onClick={hl.onCopy} className="text-[12px] text-ink-2 underline underline-offset-2">
-              Copy highlights
-            </button>
-          </div>
-          {hl.list.map((h) => {
-            const lost = hl.placed && !hl.placed.has(h.id);
-            return (
-              <div key={h.id} className="group flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-panel">
-                <span className="mt-1.5 w-2.5 h-2.5 rounded-full flex-none" style={{ background: HL_DOT[h.color] }} />
-                <button onClick={() => hl.onGo(h.id)} disabled={lost} className={`min-w-0 flex-1 text-left ${lost ? 'text-muted' : ''}`}>
-                  <span className="block line-clamp-2">“{h.exact}”</span>
-                  {h.note && <span className="block text-[12px] text-ink-2 mt-0.5">{h.note}</span>}
-                  {lost && <span className="block text-[11.5px] text-muted">Not found in the text anymore</span>}
-                </button>
-                <button onClick={() => hl.onRemove(h.id)} aria-label="Remove highlight" className="w-6 h-6 rounded-md flex items-center justify-center text-ink-3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-hover/60">
-                  <X size={11} />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
       <div className="flex flex-col gap-2">
         <label htmlFor="notes" className="text-[12px] text-muted">
           Notes
@@ -553,12 +498,9 @@ export default function Viewer({ item, order }) {
   const [zoom, setZoom] = useState('fit');
   const [msg, toast] = useToast();
   const mediaRef = useRef(null);
-  const frameRef = useRef(null);
-  const { edit, hl } = useDocumentSession({ item, version, frameRef, toast });
 
   const selectVersion = (tag) => {
     if (tag === version) return;
-    if (edit.dirty && !window.confirm('Discard your unsaved edits?')) return;
     setPicked(tag);
   };
 
@@ -595,7 +537,7 @@ export default function Viewer({ item, order }) {
   };
   const primary = primaries[item.kind];
   const stages = {
-    proto: () => <ProtoStage item={item} viewport={viewport} version={version} edit={edit} frameRef={frameRef} />,
+    proto: () => <ProtoStage item={item} viewport={viewport} version={version} />,
     images: () => <ImagesStage item={item} index={index} onIndex={setIndex} zoom={zoom} mediaRef={mediaRef} />,
     docx: () => <DocStage item={item} />,
     video: () => <VideoStage key={item.id} item={item} mediaRef={mediaRef} />,
@@ -658,7 +600,7 @@ export default function Viewer({ item, order }) {
 
       <div className="flex-1 flex flex-wrap">
         {stages[item.kind]()}
-        {!focus && <Panel item={item} version={version} onVersion={selectVersion} hl={hl} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />}
+        {!focus && <Panel item={item} version={version} onVersion={selectVersion} onPrimary={primary.run} primaryLabel={primary.label} toast={toast} />}
       </div>
 
       {msg && (

@@ -15,8 +15,6 @@ import { shownProject, renameProject } from './projects.js';
 import { enqueue, captureStatus, onCaptureEvent, thumbFile, logFile, shutdownCapture } from './capture.js';
 import { sendFile, serveDir } from './serve.js';
 import { shareUrl } from './share.js';
-import { sessionPage, uiOrigins, editInfo, saveEdits, revertEdit, documentHighlights, changeDocumentHighlights } from './docsession.js';
-import { EditError } from './editdoc.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(REPO, 'dist');
@@ -151,6 +149,9 @@ function presentConfig() {
   };
 }
 
+// The pages allowed to call the API: the Shelf UI itself, or the Vite dev server.
+const uiOrigins = (port) => [`http://localhost:${port}`, `http://127.0.0.1:${port}`, 'http://localhost:5173'];
+
 // Only the Shelf UI may call the API. Blocks other web pages (and DNS
 // rebinding) from reaching it through your browser.
 function allowed(req) {
@@ -254,19 +255,6 @@ async function api(req, res, url) {
     if (m === 'POST' && action === 'versions') {
       const body = await readBody(req);
       changeVersions(item, body.op, body.tag);
-      rescan(item.root);
-      return json(res, 200, { ok: true });
-    }
-    if (a === 'items' && action === 'edit' && m === 'GET') return json(res, 200, editInfo(item, url.searchParams.get('version'), getConfig()));
-    if (a === 'items' && action === 'edit' && m === 'POST') {
-      const result = saveEdits(item, await readBody(req), getConfig());
-      if (result.edits || result.removed) rescan(item.root);
-      return json(res, 200, result);
-    }
-    if (action === 'highlights' && m === 'GET') return json(res, 200, { highlights: documentHighlights(item, url.searchParams.get('version'), getConfig()) });
-    if (action === 'highlights' && m === 'POST') return json(res, 200, { highlights: changeDocumentHighlights(item, await readBody(req), getConfig()) });
-    if (m === 'POST' && action === 'revert') {
-      revertEdit(item, (await readBody(req)).version, getConfig());
       rescan(item.root);
       return json(res, 200, { ok: true });
     }
@@ -379,12 +367,6 @@ function servePrototype(req, res, id, tag) {
     res.writeHead(503, { 'content-type': 'text/plain' });
     return res.end('This prototype hasn’t been built yet.');
   }
-  // Documents viewed or edited in Shelf get a session script added (never written to the file).
-  const page = sessionPage(item, served, new URL(req.url, 'http://x'), PORT);
-  if (page !== null) {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(page);
-  }
   serveDir(req, res, served.dir, served.entry, { spaFallback: true });
 }
 
@@ -406,7 +388,7 @@ async function handle(req, res) {
     }
     return serveDir(req, res, DIST, 'index.html', { spaFallback: true });
   } catch (err) {
-    if ((err instanceof SidecarError || err instanceof EditError || err instanceof VersionError || err instanceof LibraryError) && !res.headersSent) return json(res, err.status || 400, { error: err.message });
+    if ((err instanceof SidecarError || err instanceof VersionError || err instanceof LibraryError) && !res.headersSent) return json(res, err.status || 400, { error: err.message });
     console.error('[shelf]', err);
     if (!res.headersSent) json(res, 500, { error: String(err.message || err) });
     else res.end();
