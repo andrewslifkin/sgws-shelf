@@ -132,14 +132,6 @@ export default function App() {
   // What the sidebar counts, and the names for the project / tag pickers.
   const counts = useMemo(() => libraryCounts(items, Date.now()), [items]);
 
-  // Renaming a project only changes how it's shown (an alias kept in Shelf's
-  // own config), so no files are touched. Renaming onto an existing name merges.
-  const renameProject = (from, to) =>
-    api.renameProject(from, to).then(() => {
-      refresh();
-      if (project === from) setProject(to);
-    });
-
   // Selection only ever holds items that are on screen.
   useEffect(() => {
     setSelected((prev) => pruneSelection(prev, visible.map((i) => i.id)));
@@ -224,7 +216,6 @@ export default function App() {
         onScope={setScope}
         onProject={setProject}
         onTag={setTag}
-        onRenameProject={renameProject}
         onAddFolder={() => setAdding(true)}
       />
       {route.name === 'settings' ? (

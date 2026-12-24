@@ -260,16 +260,10 @@ test('folders: a missing folder is refused; a real one is scanned, then removed'
   }
 });
 
-test('renaming a project changes what is shown, and renaming back restores it', async () => {
-  const a = await byRel('a.html');
-  assert.equal(a.project, 'P');
-  assert.equal((await api('POST', 'projects/rename', { from: 'P', to: '' })).status, 400);
-  assert.equal((await api('POST', 'projects/rename', { from: 'P', to: 'Q' })).status, 200);
-  assert.equal((await byRel('a.html')).project, 'Q');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(work, 'a.html.shelf.json'), 'utf8')).project, 'P', 'the file is not touched');
-  assert.equal((await api('POST', 'projects/rename', { from: 'Q', to: 'P' })).status, 200);
+test('there is no per-machine project rename', async () => {
+  assert.equal((await api('POST', 'projects/rename', { from: 'P', to: 'Q' })).status, 404);
   assert.equal((await byRel('a.html')).project, 'P');
-  assert.deepEqual((await api('GET', 'config')).json.projectAliases, {});
+  assert.equal('projectAliases' in (await api('GET', 'config')).json, false);
 });
 
 test('bulk edit writes every sidecar once', async () => {

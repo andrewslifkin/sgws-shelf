@@ -1,8 +1,8 @@
 // What a settings change may contain. Checked before anything is saved, so a
 // bad value (a string where a list belongs, a negative timeout) is a 400 with a
 // message, not a crash later in capture or the scanner. Only the keys the
-// Settings screen and config.json use are accepted; folders, port and project
-// aliases have their own endpoints.
+// Settings screen and config.json use are accepted; folders and port
+// have their own endpoints.
 
 const positive = { expect: 'a number above 0', ok: (v) => typeof v === 'number' && Number.isFinite(v) && v > 0 };
 const nonNegative = { expect: 'a number, 0 or more', ok: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 };

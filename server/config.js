@@ -20,9 +20,6 @@ export const DEFAULTS = {
     timeout: 120,
   },
   versions: { group: true },
-  // Display names for projects: { "Name from shelf.json or folder": "Name shown in Shelf" }.
-  // Lives here, not in shelf.json, so renaming never touches the files.
-  projectAliases: {},
   ignore: ['node_modules/', '.git/', '**/_archive/', '*.psd', '*.fig', '*.sketch'],
   // Shelf drives the Chrome you already have installed. Set executablePath to
   // use a different Chromium build instead.
@@ -65,7 +62,6 @@ export function saveConfig(patch) {
   const next = merge(getConfig(), patch);
   if (patch && Array.isArray(patch.folders)) next.folders = patch.folders;
   if (patch && Array.isArray(patch.ignore)) next.ignore = patch.ignore;
-  if (patch && patch.projectAliases) next.projectAliases = patch.projectAliases; // replace, so entries can be removed
   if (patch && patch.build && Array.isArray(patch.build.outDirs)) next.build.outDirs = patch.build.outDirs;
   next.folders = [...new Set(next.folders.map((f) => path.resolve(expandHome(f))))];
   current = next;

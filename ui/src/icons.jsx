@@ -87,11 +87,6 @@ export const Copy = (p) => (
     <path d="M3.5 10.5h-.5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.5" />
   </Svg>
 );
-export const Pencil = (p) => (
-  <Svg {...p}>
-    <path d="M10.5 3.2l2.3 2.3M2.8 13.2l.6-2.7 7.1-7.3 2.1 2.1-7.2 7.2-2.6.7z" />
-  </Svg>
-);
 export const Reload = (p) => (
   <Svg {...p} strokeWidth="1.5">
     <path d="M13 8a5 5 0 1 1-1.5-3.6" />

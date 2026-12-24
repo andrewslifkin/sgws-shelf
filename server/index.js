@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, getConfig, saveConfig } from './config.js';
+import { loadConfig, getConfig } from './config.js';
 import { HOME, tildify } from './paths.js';
 import { allItems, getItem, setStar, setThumb } from './db.js';
 import { groupIdFor } from './ids.js';
@@ -11,7 +11,6 @@ import { servedDir, versionOf, versionByHost, latestOf, protoOrigin, parseProtoH
 import { describe } from './itemkind.js';
 import { writeSidecar, mergeItems, changeVersions, sidecarName, SidecarError } from './sidecar.js';
 import { boot, rescan, rescanAll, lastIndexed, onLibraryEvent, LibraryError, applySettings, addFolder, removeFolder } from './library.js';
-import { shownProject, renameProject } from './projects.js';
 import { enqueue, captureStatus, onCaptureEvent, thumbFile, logFile, shutdownCapture } from './capture.js';
 import { sendFile, serveDir } from './serve.js';
 import { shareUrl } from './share.js';
@@ -47,7 +46,6 @@ function present(item) {
   const out = {
     ...item,
     ...describe(item),
-    project: shownProject(item.project, getConfig().projectAliases),
     displayPath: tildify(item.path),
     sidecarName: sidecarName(item),
     root: tildify(item.root),
@@ -185,17 +183,6 @@ async function api(req, res, url) {
     return json(res, 200, { items: allItems().map(present), config: presentConfig(), status: status() });
   }
   if (m === 'GET' && a === 'status') return json(res, 200, status());
-
-  if (m === 'POST' && a === 'projects' && id === 'rename') {
-    const body = await readBody(req);
-    const from = String(body.from || '').trim();
-    const to = String(body.to || '').trim();
-    if (!from || !to) return json(res, 400, { error: 'Both names are required.' });
-    const rawNames = [...new Set(allItems().map((i) => i.project))];
-    saveConfig({ projectAliases: renameProject(rawNames, getConfig().projectAliases || {}, from, to) });
-    broadcast({ type: 'items' });
-    return json(res, 200, { ok: true });
-  }
 
   if (m === 'POST' && a === 'items' && id === 'bulk') {
     const body = await readBody(req);
