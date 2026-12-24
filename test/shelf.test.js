@@ -145,6 +145,20 @@ test('editing details writes the sidecar and tags add and remove', async () => {
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(work, 'a.html.shelf.json'), 'utf8')).tags, ['x']);
 });
 
+test('a type is free text set per artifact or in bulk, and shows as its label', async () => {
+  const a = await byTitle('Alpha');
+  assert.equal((await api('PATCH', `items/${a.id}`, { type: 'dashboard' })).status, 200);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(work, 'a.html.shelf.json'), 'utf8')).type, 'dashboard');
+  const shown = await byTitle('Alpha');
+  assert.deepEqual([shown.typeKey, shown.typeLabel], ['dashboard', 'Dashboard']);
+  assert.equal((await api('PATCH', `items/${a.id}`, { type: 'x'.repeat(41) })).status, 400);
+  const b = await byTitle('B');
+  assert.deepEqual((await api('POST', 'items/bulk', { ids: [a.id, b.id], patch: { type: 'Deck' } })).json, { updated: 2, failed: [] });
+  assert.deepEqual([(await byTitle('B')).typeKey, (await byTitle('Alpha')).typeKey], ['deck', 'deck']);
+  await api('POST', 'items/bulk', { ids: [a.id, b.id], patch: { type: '' } });
+  assert.equal((await byTitle('B')).typeLabel, 'Artifact');
+});
+
 test('merge, pin and unmerge version groups', async () => {
   const a = await byTitle('Alpha');
   const b = await byTitle('B');

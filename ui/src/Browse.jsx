@@ -303,8 +303,8 @@ export default function Browse({ items, allCount, heading, chips, type, onType, 
         <div className="m-6 py-16 px-6 border border-dashed border-line-2 rounded-lg flex flex-col items-center gap-2.5 text-center">
           {allCount === 0 ? (
             <>
-              <div className="font-medium text-[14px]">No items yet</div>
-              <div className="text-muted max-w-[360px]">Shelf picks up folders with an index.html, folders of images, and video files. Add some to a watched folder and they’ll show up here.</div>
+              <div className="font-medium text-[14px]">No artifacts yet</div>
+              <div className="text-muted max-w-[360px]">Shelf picks up HTML files and folders, folders of images, video files and Word documents. Add some to a watched folder and they’ll show up here.</div>
             </>
           ) : (
             <>

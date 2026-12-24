@@ -21,13 +21,17 @@ const SORTS = {
   project: (a, b) => !a.project - !b.project || (a.project || '').localeCompare(b.project || '') || b.mtime - a.mtime,
 };
 
-const CHIPS = [
-  { key: 'all', label: 'All' },
-  { key: 'proto', label: 'HTML' },
-  { key: 'images', label: 'Images' },
-  { key: 'video', label: 'Video' },
-  { key: 'docx', label: 'Word' },
-];
+// The types in use as { key, label, n }, most used first. The label is how the
+// first artifact with that key spells it.
+function typeChips(items) {
+  const by = new Map();
+  for (const i of items) {
+    const t = by.get(i.typeKey) || { key: i.typeKey, label: i.typeLabel, n: 0 };
+    t.n += 1;
+    by.set(i.typeKey, t);
+  }
+  return [...by.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
+}
 
 // Browse: the items to show, in order (the same order drives J/K in the
 // viewer), and the type chips with counts. Chip counts reflect every filter
@@ -40,12 +44,14 @@ export function filterLibrary(items, { scope = 'all', project = null, tag = null
   if (tag) pool = pool.filter((i) => (i.tags || []).includes(tag));
   if (location) pool = pool.filter((i) => i.locationDir === location);
   pool = searchItems(pool, q).sort(SORTS[sort] || SORTS.modified);
-  const count = (key) => (key === 'all' ? pool.length : pool.filter((i) => i.kind === key).length);
-  // A saved chip that no longer exists (an older version's "Documents") shows everything.
-  const chip = CHIPS.some((c) => c.key === type) ? type : 'all';
+  // One chip per type in the whole library, most used first, so a chip never
+  // vanishes because the other filters leave it empty. A saved chip whose type
+  // is gone (an older version's "Documents") shows everything.
+  const types = typeChips(items);
+  const chip = types.some((c) => c.key === type) ? type : 'all';
   return {
-    visible: chip === 'all' ? pool : pool.filter((i) => i.kind === chip),
-    chips: CHIPS.map((c) => ({ ...c, count: count(c.key) })),
+    visible: chip === 'all' ? pool : pool.filter((i) => i.typeKey === chip),
+    chips: [{ key: 'all', label: 'All', count: pool.length }, ...types.map((c) => ({ key: c.key, label: c.label, count: pool.filter((i) => i.typeKey === c.key).length }))],
   };
 }
 
@@ -83,15 +89,19 @@ export function libraryCounts(items, now) {
     recent,
     starred,
     projects: Object.entries(projects).sort((a, b) => a[0].localeCompare(b[0])),
+    types: typeChips(items),
     tags: Object.entries(tags).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
     locations: nestLocations([...where.values()]),
   };
 }
 
+// The ids of every artifact in a project: what a rename writes to.
+export const idsInProject = (items, name) => items.filter((i) => i.project === name).map((i) => i.id);
+
 // The title over the grid: the active project / tag / folder, else the scope.
 export function libraryHeading(items, { scope = 'all', project = null, tag = null, location = null }) {
   const folder = location && items.find((i) => i.locationDir === location)?.location.join(' / ');
-  return [project, tag && `#${tag}`, folder].filter(Boolean).join(' · ') || { all: 'All items', recent: 'Recent', starred: 'Starred' }[scope];
+  return [project, tag && `#${tag}`, folder].filter(Boolean).join(' · ') || { all: 'All artifacts', recent: 'Recent', starred: 'Starred' }[scope];
 }
 
 // Selection. `order` is the ids on screen, in order. A plain click flips one

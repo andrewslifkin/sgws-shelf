@@ -93,7 +93,7 @@ export default function Palette({ items, onClose, onAddFolder, onProject, onView
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKey}
             aria-label="Search"
-            placeholder="Find an item, project or action"
+            placeholder="Find an artifact, project or action"
             className="flex-1 border-0 outline-none focus-visible:outline-none bg-transparent text-[15px] text-ink"
           />
           <span className="font-mono text-[11px] text-ink-3 border border-line-2 rounded px-1.5 py-px">esc</span>
@@ -101,7 +101,7 @@ export default function Palette({ items, onClose, onAddFolder, onProject, onView
         <div ref={listRef} className="p-2 flex flex-col gap-0.5 max-h-[420px] overflow-y-auto" role="listbox" aria-label="Results">
           {rows.length === 0 && <div className="px-2.5 py-6 text-center text-muted">No matches</div>}
           {rows.map((row, i) => {
-            const head = row.kind !== lastKind ? section(row.kind === 'item' ? (q ? 'Items' : 'Recent') : row.kind === 'project' ? 'Projects' : 'Actions') : null;
+            const head = row.kind !== lastKind ? section(row.kind === 'item' ? (q ? 'Artifacts' : 'Recent') : row.kind === 'project' ? 'Projects' : 'Actions') : null;
             lastKind = row.kind;
             const active = i === sel;
             const cls = `min-h-10 px-2.5 rounded-md flex items-center gap-3 text-left w-full ${active ? 'bg-subtle' : ''}`;
@@ -139,7 +139,7 @@ export default function Palette({ items, onClose, onAddFolder, onProject, onView
                       <span className="flex-1">
                         <Highlight text={row.name} q={q.trim()} />
                       </span>
-                      <span className="font-mono text-[11px] text-muted">{row.count} items</span>
+                      <span className="font-mono text-[11px] text-muted">{row.count} {row.count === 1 ? 'artifact' : 'artifacts'}</span>
                     </>
                   )}
                   {row.kind === 'action' && (

@@ -6,9 +6,20 @@
 // `describe` runs when an artifact is presented and returns everything derived
 // from its kind (labels, badge, size, thumbnail state), so the UI reads fields
 // and never re-derives them. What an artifact is called by its author
-// (prototype, dashboard...) is its `type`, which is never guessed from content.
+// (prototype, dashboard...) is its `type`: free text from shelf.json, never
+// guessed from content. `describe` turns it into `typeKey` (what a filter
+// matches) and `typeLabel` (what is shown).
 
 const KIND_LABEL = { proto: 'HTML', images: 'Image set', video: 'Video', docx: 'Word file' };
+
+// The type chip an artifact falls under: the type its author set, else a
+// default by kind (an unset html page is just an "Artifact"). The key is
+// case-insensitive so "Dashboard" and "dashboard" are one chip.
+function typeOf(item) {
+  const set = typeof item.type === 'string' ? item.type.trim() : '';
+  const label = set ? set[0].toUpperCase() + set.slice(1) : item.kind === 'proto' ? 'Artifact' : KIND_LABEL[item.kind];
+  return { typeKey: label.toLowerCase(), typeLabel: label };
+}
 
 function bytes(n) {
   if (!n && n !== 0) return '';
@@ -56,6 +67,7 @@ function thumbState(item) {
 // Everything derived from an item's kind, to be spread onto the presented item.
 export function describe(item) {
   return {
+    ...typeOf(item),
     kindLabel: KIND_LABEL[item.kind],
     badge: badge(item),
     typeLine: typeLine(item),

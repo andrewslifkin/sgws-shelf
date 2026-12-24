@@ -187,7 +187,7 @@ async function api(req, res, url) {
   if (m === 'POST' && a === 'items' && id === 'bulk') {
     const body = await readBody(req);
     const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(String))] : [];
-    if (ids.length > 5000) return json(res, 400, { error: 'Too many items at once.' });
+    if (ids.length > 5000) return json(res, 400, { error: 'Too many artifacts at once.' });
     const p = body.patch && typeof body.patch === 'object' ? body.patch : {};
     const patch = {};
     if ('project' in p) patch.project = p.project;
@@ -225,7 +225,7 @@ async function api(req, res, url) {
 
   if (a === 'items' && id) {
     const item = getItem(id);
-    if (!item) return json(res, 404, { error: 'Item not found' });
+    if (!item) return json(res, 404, { error: 'Artifact not found' });
 
     if (m === 'GET' && !action) return json(res, 200, present(item));
     if (m === 'GET' && action === 'log') {
@@ -313,7 +313,7 @@ async function api(req, res, url) {
 
   if (m === 'GET' && a === 'thumbs' && id) {
     const item = getItem(id);
-    if (!item) return json(res, 404, { error: 'Item not found' });
+    if (!item) return json(res, 404, { error: 'Artifact not found' });
     if (item.kind === 'images') return sendFile(req, res, path.join(item.path, item.images[0]));
     return sendFile(req, res, thumbFile(id), { 'cache-control': 'max-age=31536000, immutable' });
   }
@@ -327,7 +327,7 @@ async function api(req, res, url) {
 
   if (m === 'GET' && a === 'media' && id) {
     const item = getItem(id);
-    if (!item) return json(res, 404, { error: 'Item not found' });
+    if (!item) return json(res, 404, { error: 'Artifact not found' });
     if (item.kind === 'video') return sendFile(req, res, item.path);
     if (item.kind === 'images') {
       const name = item.images[Number(action) || 0];

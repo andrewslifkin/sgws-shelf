@@ -44,6 +44,21 @@ test('describe: labels and badge by kind', () => {
   assert.deepEqual([video.badge, video.sizeLine], ['MP4 · 1:15', '1280×720 · 3.0 MB']);
 });
 
+test('describe: type is what the author set, else a default by kind; the key ignores case', () => {
+  const t = (over) => {
+    const d = describe({ kind: 'proto', size: 1, files: 1, ...over });
+    return [d.typeKey, d.typeLabel];
+  };
+  assert.deepEqual(t({}), ['artifact', 'Artifact'], 'an unset html page is just an artifact');
+  assert.deepEqual(t({ type: 'dashboard' }), ['dashboard', 'Dashboard']);
+  assert.deepEqual(t({ type: 'Dashboard' }), ['dashboard', 'Dashboard'], 'one chip for any casing');
+  assert.deepEqual(t({ type: ' exec deck ' }), ['exec deck', 'Exec deck']);
+  assert.deepEqual(t({ kind: 'images', images: ['a.png'], type: null }), ['image set', 'Image set']);
+  assert.deepEqual(t({ kind: 'video', ext: 'MP4' }), ['video', 'Video']);
+  assert.deepEqual(t({ kind: 'docx', ext: 'DOCX' }), ['word file', 'Word file']);
+  assert.deepEqual(t({ kind: 'video', ext: 'MP4', type: 'recording' }), ['recording', 'Recording'], 'any kind can be typed');
+});
+
 test('describe: nothing about an html page is guessed from its content', () => {
   const d = describe({ kind: 'proto', build: false, size: 1, files: 1 });
   assert.equal('canEdit' in d, false);

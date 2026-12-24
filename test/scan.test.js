@@ -189,3 +189,79 @@ test('sibling v1/v2 folders are separate artifacts, titled with their parent', (
   assert.ok(items.every((i) => i.versions.length === 0));
   assert.deepEqual(items.map((i) => i.title).sort(), ['App v1', 'App v2']);
 });
+
+// ---------- versions found by file name ----------
+const grouped = (items) => items.filter((i) => i.group);
+const tagsOf = (i) => i.versions.map((v) => v.tag);
+
+test('name.html with name-2.html and name-v3.html is one artifact; the highest number is the latest', () => {
+  const { root, put } = fixture();
+  put('deck.html', 'a');
+  put('deck-2.html', 'b');
+  put('deck-v3.html', 'c');
+  const items = scan(root);
+  assert.equal(items.length, 1);
+  const [deck] = items;
+  assert.deepEqual(tagsOf(deck), ['deck-v3', 'deck-2', 'deck']);
+  assert.equal(deck.title, 'Deck', 'titled by the name they share, not by the latest file');
+  assert.equal(deck.id, groupIdFor('auto:/deck'));
+});
+
+test('name-v1.html and name-v2.html group with no plain name.html', () => {
+  const { root, put } = fixture();
+  put('plan-v1.html', 'a');
+  put('plan-v2.html', 'b');
+  const items = scan(root);
+  assert.equal(items.length, 1);
+  assert.deepEqual(tagsOf(items[0]), ['plan-v2', 'plan-v1']);
+});
+
+test('names that only look like versions stay on their own', () => {
+  const { root, put } = fixture();
+  put('solo-v2.html', 'a'); // a lone version
+  put('q3-2.html', 'b'); // a bare number needs q3.html
+  put('report.html', 'c');
+  put('report-2025.html', 'd'); // a year, not a version
+  put('x/deck.html', 'e'); // another folder
+  put('y/deck-2.html', 'f');
+  assert.equal(grouped(scan(root)).length, 0);
+  assert.equal(scan(root).length, 6);
+});
+
+test('a group by name keeps its id when a new version appears, so its star survives', () => {
+  const { root, put } = fixture();
+  put('deck.html', 'a');
+  put('deck-2.html', 'b');
+  const before = scan(root)[0].id;
+  put('deck-3.html', 'c');
+  const after = scan(root);
+  assert.equal(after.length, 1);
+  assert.equal(after[0].id, before);
+  assert.deepEqual(tagsOf(after[0]), ['deck-3', 'deck-2', 'deck']);
+});
+
+test('ungrouped, and a pinned or saved group, are respected', () => {
+  const { root, put } = fixture();
+  put('deck.html', 'a');
+  put('deck-2.html', 'b');
+  put('deck-3.html', 'c');
+  put('deck-3.html.shelf.json', JSON.stringify({ ungrouped: true }));
+  const items = scan(root);
+  assert.equal(items.length, 2, 'the opted-out file is its own artifact');
+  assert.deepEqual(tagsOf(items.find((i) => i.group)), ['deck-2', 'deck']);
+
+  const p = fixture();
+  p.put('plan.html', 'a');
+  p.put('plan-2.html', 'b');
+  p.put('plan.html.shelf.json', JSON.stringify({ group: 'auto:/plan', latest: true }));
+  p.put('plan-2.html.shelf.json', JSON.stringify({ group: 'auto:/plan' }));
+  p.put('plan-3.html', 'c');
+  const [plan] = scan(p.root);
+  assert.deepEqual(tagsOf(plan), ['plan', 'plan-3', 'plan-2'], 'the pinned file stays the latest; a new version joins behind it');
+
+  const other = fixture();
+  other.put('doc.html', 'a');
+  other.put('doc-2.html', 'b');
+  other.put('doc-2.html.shelf.json', JSON.stringify({ group: 'mine' }));
+  assert.equal(scan(other.root).length, 2, 'a file saved in another group is not pulled in');
+});

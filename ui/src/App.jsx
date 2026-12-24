@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, useLibrary, useRoute, usePref, go } from './lib.js';
-import { filterLibrary, libraryCounts, libraryHeading, toggleSelection, pruneSelection } from './view.js';
+import { filterLibrary, libraryCounts, libraryHeading, idsInProject, toggleSelection, pruneSelection } from './view.js';
 import Sidebar from './Sidebar.jsx';
 import Browse from './Browse.jsx';
 import Viewer from './Viewer.jsx';
@@ -132,6 +132,16 @@ export default function App() {
   // What the sidebar counts, and the names for the project / tag pickers.
   const counts = useMemo(() => libraryCounts(items, Date.now()), [items]);
 
+  // Renaming a project sets the new name on every artifact in it, through the
+  // same bulk write as "Set project", so it lands in shelf.json for everyone.
+  // Renaming onto an existing name merges.
+  const renameProject = (from, to) =>
+    api.bulkUpdate(idsInProject(items, from), { project: to }).then((r) => {
+      refresh();
+      if (project === from) setProject(to);
+      if (r.failed.length) throw new Error(`Renamed ${r.updated}. ${r.failed.length} couldn’t be saved: ${r.failed[0].error}`);
+    });
+
   // Selection only ever holds items that are on screen.
   useEffect(() => {
     setSelected((prev) => pruneSelection(prev, visible.map((i) => i.id)));
@@ -154,6 +164,11 @@ export default function App() {
       <datalist id="shelf-projects">
         {counts.projects.map(([p]) => (
           <option key={p} value={p} />
+        ))}
+      </datalist>
+      <datalist id="shelf-types">
+        {[...new Set(['Prototype', 'Dashboard', 'Report', 'Deck', ...counts.types.filter((t) => t.key !== 'artifact').map((t) => t.label)])].map((t) => (
+          <option key={t} value={t} />
         ))}
       </datalist>
       <datalist id="shelf-tags">
@@ -185,9 +200,9 @@ export default function App() {
     if (!item) {
       return (
         <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-muted">
-          This item is no longer on the shelf.
+          This artifact is no longer on the shelf.
           <a href="#/" className="text-ink">
-            Back to all items
+            Back to all artifacts
           </a>
         </div>
       );
@@ -215,6 +230,7 @@ export default function App() {
         route={route}
         onScope={setScope}
         onProject={setProject}
+        onRenameProject={renameProject}
         onTag={setTag}
         onAddFolder={() => setAdding(true)}
       />

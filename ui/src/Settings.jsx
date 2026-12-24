@@ -76,7 +76,7 @@ export default function Settings({ config, status, onAddFolder, refresh }) {
                   {f.display}
                   {!f.exists && <span className="ml-2 font-sans text-warn-ink">missing</span>}
                 </span>
-                <span className="text-muted whitespace-nowrap">{f.count} items</span>
+                <span className="text-muted whitespace-nowrap">{f.count} {f.count === 1 ? 'artifact' : 'artifacts'}</span>
                 <button onClick={() => api.removeFolder(f.path).then(refresh)} aria-label={`Stop watching ${f.display}`} className="h-8 px-2.5 rounded-md text-ink-3 hover:bg-ground">
                   Remove
                 </button>

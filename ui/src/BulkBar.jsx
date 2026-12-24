@@ -9,6 +9,7 @@ const btn = 'h-8 px-2.5 rounded-md border border-line-2 bg-white text-[12.5px] f
 // shelf.json through one request, then clears the selection.
 export default function BulkBar({ ids, total, onSelectAll, onClear, onChanged }) {
   const [project, setProject] = useState('');
+  const [type, setType] = useState('');
   const [tag, setTag] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -24,6 +25,7 @@ export default function BulkBar({ ids, total, onSelectAll, onClear, onChanged })
           setMsg(`Updated ${r.updated}. ${r.failed.length} couldn’t be saved: ${r.failed[0].error}`);
         } else {
           setProject('');
+          setType('');
           setTag('');
           onClear();
         }
@@ -45,13 +47,14 @@ export default function BulkBar({ ids, total, onSelectAll, onClear, onChanged })
       .finally(() => setBusy(false));
   };
 
+  const ty = type.trim();
   const t = tag.trim();
   const p = project.trim();
 
   return (
     <div
       role="region"
-      aria-label="Edit selected items"
+      aria-label="Edit selected artifacts"
       onKeyDown={(e) => e.key === 'Escape' && onClear()}
       className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-32px)] px-3 py-2.5 rounded-xl bg-white flex flex-wrap items-center gap-x-4 gap-y-2 shadow-[0_0_0_1px_rgba(23,23,26,0.08),0_12px_40px_rgba(23,23,26,0.18)]"
     >
@@ -84,6 +87,22 @@ export default function BulkBar({ ids, total, onSelectAll, onClear, onChanged })
         className="flex items-center gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
+          if (ty) run({ type: ty });
+        }}
+      >
+        <input value={type} onChange={(e) => setType(e.target.value)} list="shelf-types" aria-label="Type" placeholder="Type" className={input} />
+        <button type="submit" disabled={busy || !ty} className={btn}>
+          Set type
+        </button>
+        <button type="button" disabled={busy} onClick={() => run({ type: '' })} title="Clear the type" className={btn}>
+          Clear
+        </button>
+      </form>
+
+      <form
+        className="flex items-center gap-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
           if (t) run({ addTags: [t] });
         }}
       >
@@ -100,7 +119,7 @@ export default function BulkBar({ ids, total, onSelectAll, onClear, onChanged })
         type="button"
         disabled={busy || ids.length < 2}
         onClick={merge}
-        title="Combine the selected prototypes into one item with a version history"
+        title="Combine the selected HTML artifacts into one with a version history"
         className={btn}
       >
         Merge as versions

@@ -321,7 +321,7 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
             <Star size={16} filled={item.starred} />
           </button>
         </div>
-        <div className="text-muted">{[item.project, item.kindLabel].filter(Boolean).join(' · ')}</div>
+        <div className="text-muted">{[item.project, item.typeLabel].filter(Boolean).join(' · ')}</div>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -350,7 +350,7 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
       </div>
 
       <dl className="m-0 grid grid-cols-[84px_minmax(0,1fr)] gap-y-2.5 gap-x-3 items-baseline">
-        <dt className="text-muted">Type</dt>
+        <dt className="text-muted">Format</dt>
         <dd className="m-0">{item.typeLine}</dd>
         {item.kind === 'proto' && (
           <>
@@ -364,6 +364,10 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
         <dd className="m-0">{stamp(item.mtime)}</dd>
         <dt className="text-muted">Size</dt>
         <dd className="m-0">{item.sizeLine}</dd>
+        <dt className="text-muted">Type</dt>
+        <dd className="m-0">
+          <Field label="Type" list="shelf-types" value={item.type} placeholder={item.typeLabel} onSave={(type) => save({ type })} className="h-6" />
+        </dd>
         <dt className="text-muted">Project</dt>
         <dd className="m-0">
           <Field label="Project" list="shelf-projects" value={item.project} placeholder="Add project" onSave={(project) => save({ project })} className="h-6" />
@@ -524,7 +528,7 @@ export default function Viewer({ item, order }) {
       <header className="min-h-14 box-border px-5 py-2.5 border-b border-line bg-white flex flex-wrap items-center gap-3">
         <a href="#/" className="h-8 pl-1.5 pr-2.5 rounded-md flex items-center gap-1.5 no-underline text-ink-2 hover:bg-ground">
           <ChevronLeft />
-          All items
+          All artifacts
         </a>
         <span className="w-px h-5 bg-line" />
         <div className="flex items-center gap-2 min-w-0">
@@ -565,10 +569,10 @@ export default function Viewer({ item, order }) {
               {pos + 1} / {order.length}
             </span>
           )}
-          <button onClick={() => prev && go(`/item/${prev}`)} disabled={!prev} aria-label="Previous item (K)" className="w-8 h-8 border border-line-2/80 rounded-md bg-white flex items-center justify-center text-ink disabled:text-[#C9C8C3]">
+          <button onClick={() => prev && go(`/item/${prev}`)} disabled={!prev} aria-label="Previous artifact (K)" className="w-8 h-8 border border-line-2/80 rounded-md bg-white flex items-center justify-center text-ink disabled:text-[#C9C8C3]">
             <ChevronLeft size={14} />
           </button>
-          <button onClick={() => next && go(`/item/${next}`)} disabled={!next} aria-label="Next item (J)" className="w-8 h-8 border border-line-2/80 rounded-md bg-white flex items-center justify-center text-ink disabled:text-[#C9C8C3]">
+          <button onClick={() => next && go(`/item/${next}`)} disabled={!next} aria-label="Next artifact (J)" className="w-8 h-8 border border-line-2/80 rounded-md bg-white flex items-center justify-center text-ink disabled:text-[#C9C8C3]">
             <ChevronRight size={14} />
           </button>
         </div>

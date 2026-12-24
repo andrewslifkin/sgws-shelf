@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Logo, Grid, Clock, Star, Folder, Plus, Gear, Spinner } from './icons.jsx';
+import { Logo, Grid, Clock, Star, Folder, Plus, Gear, Spinner, Pencil } from './icons.jsx';
 import { ago, dotFor, go } from './lib.js';
 
 const navBtn = (on) =>
@@ -8,18 +8,96 @@ const count = 'font-mono text-[11.5px] text-muted';
 
 const TAGS_SHOWN = 12;
 
-// One entry in the Projects list.
-function ProjectRow({ name, n, on, onOpen }) {
+// One entry in the Projects list. The pencil swaps the row for a rename field.
+// A rename is written into shelf.json in every artifact of the project, so
+// teammates see it too.
+function ProjectRow({ name, n, on, names, onOpen, onRename }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const [merge, setMerge] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const stop = () => {
+    setEditing(false);
+    setMerge(false);
+    setError(null);
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    const next = draft.trim();
+    if (!next || next === name) return stop();
+    if (names.includes(next) && !merge) return setMerge(true);
+    setBusy(true);
+    onRename(name, next)
+      .then(stop)
+      .catch((err) => setError(err.message))
+      .finally(() => setBusy(false));
+  };
+
+  if (editing) {
+    return (
+      <form
+        onSubmit={submit}
+        onKeyDown={(e) => e.key === 'Escape' && stop()}
+        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && !busy && stop()}
+        className="px-1 py-1 flex flex-col gap-1.5"
+      >
+        <input
+          autoFocus
+          onFocus={(e) => e.target.select()}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setMerge(false);
+            setError(null);
+          }}
+          aria-label={`New name for ${name}`}
+          className="h-8 w-full min-w-0 px-2 border border-line-2 rounded-md bg-white text-[13px] outline-none focus:border-ink/40"
+        />
+        <div className="px-1 text-[11.5px] text-muted leading-snug">
+          Renames it for everyone: writes shelf.json in {n} {n === 1 ? 'artifact' : 'artifacts'}.
+        </div>
+        {merge && (
+          <div className="px-1 text-[12px] text-ink-2 leading-snug">
+            “{draft.trim()}” already exists. Merge {n} {n === 1 ? 'artifact' : 'artifacts'} into it?
+          </div>
+        )}
+        {error && <div className="px-1 text-[12px] text-warn-ink leading-snug">{error}</div>}
+        <div className="flex gap-1.5">
+          <button type="submit" disabled={busy} className="h-7 px-2.5 rounded-md bg-ink text-white text-[12px] font-medium disabled:opacity-40">
+            {merge ? 'Merge' : 'Rename'}
+          </button>
+          <button type="button" onClick={stop} className="h-7 px-2 rounded-md text-ink-2 text-[12px] hover:bg-hover/60">
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  }
+
   return (
-    <button onClick={onOpen} className={navBtn(on) + ' h-7'}>
-      <span className="w-2 h-2 rounded-[2px] mx-1 flex-none" style={{ background: dotFor(name) }} />
-      <span className="flex-1 truncate">{name}</span>
-      <span className={count}>{n}</span>
-    </button>
+    <div className="group relative">
+      <button onClick={onOpen} className={navBtn(on) + ' h-7'}>
+        <span className="w-2 h-2 rounded-[2px] mx-1 flex-none" style={{ background: dotFor(name) }} />
+        <span className="flex-1 truncate">{name}</span>
+        <span className={count + ' group-hover:opacity-0 group-focus-within:opacity-0'}>{n}</span>
+      </button>
+      <button
+        onClick={() => {
+          setDraft(name);
+          setEditing(true);
+        }}
+        aria-label={`Rename project ${name}`}
+        className="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-ink-3 hover:bg-hover opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      >
+        <Pencil size={13} />
+      </button>
+    </div>
   );
 }
 
-export default function Sidebar({ counts, config, status, scope, project, tag, location, route, onScope, onProject, onTag, onLocation, onAddFolder }) {
+export default function Sidebar({ counts, config, status, scope, project, tag, location, route, onScope, onProject, onTag, onLocation, onRenameProject, onAddFolder }) {
   const [allTags, setAllTags] = useState(false);
   const [allLocations, setAllLocations] = useState(false);
   const inBrowse = route.name === 'browse';
@@ -37,7 +115,7 @@ export default function Sidebar({ counts, config, status, scope, project, tag, l
 
   return (
     <aside className="w-[240px] flex-none box-border px-2 pt-3 pb-3 flex flex-col gap-5 bg-ground overflow-y-auto">
-      <button onClick={() => pick('all')} className="flex items-center gap-2.5 px-2 h-7 text-left" aria-label="Shelf, all items">
+      <button onClick={() => pick('all')} className="flex items-center gap-2.5 px-2 h-7 text-left" aria-label="Shelf, all artifacts">
         <Logo />
         <span className="font-semibold text-[14px] tracking-[-0.01em]">Shelf</span>
       </button>
@@ -45,7 +123,7 @@ export default function Sidebar({ counts, config, status, scope, project, tag, l
       <nav aria-label="Library" className="flex flex-col gap-0.5">
         <button onClick={() => pick('all')} className={navBtn(inBrowse && !project && !tag && !location && scope === 'all')}>
           <Grid />
-          <span className="flex-1">All items</span>
+          <span className="flex-1">All artifacts</span>
           <span className={count}>{counts.total}</span>
         </button>
         <button onClick={() => pick('recent')} className={navBtn(inBrowse && !project && !tag && !location && scope === 'recent')}>
@@ -69,6 +147,8 @@ export default function Sidebar({ counts, config, status, scope, project, tag, l
               name={name}
               n={n}
               on={inBrowse && project === name}
+              names={projects.map((p) => p[0])}
+              onRename={onRenameProject}
               onOpen={() => {
                 onProject(project === name ? null : name);
                 onScope('all');

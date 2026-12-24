@@ -8,6 +8,8 @@ import crypto from 'node:crypto';
 
 export class SidecarError extends Error {}
 
+const MAX_TYPE = 40;
+
 // Tolerant JSON read: a missing or broken file is "nothing set". Also used for
 // other small metadata files (package.json, .meta.json).
 export function readSidecar(file) {
@@ -41,9 +43,10 @@ export function parseSidecar(sc) {
     notes: typeof sc.notes === 'string' ? sc.notes : '',
     capture: sc.capture && typeof sc.capture === 'object' ? sc.capture : {},
     titled: typeof sc.title === 'string' && sc.title.trim() !== '',
-    type: sc.type === 'document' || sc.type === 'prototype' ? sc.type : null,
+    type: typeof sc.type === 'string' && sc.type.trim() ? sc.type.trim() : null,
     group: typeof sc.group === 'string' && sc.group ? sc.group : null,
     latest: sc.latest === true,
+    ungrouped: sc.ungrouped === true,
   };
 }
 
@@ -53,10 +56,13 @@ export function writeSidecar(item, patch) {
   const file = sidecarFor(item.kind, item.path, item.single);
   const current = readSidecar(file);
   const next = { ...current };
-  for (const key of ['title', 'project', 'author', 'notes', 'entry', 'version', 'group', 'latest', 'type']) {
-    if (key in patch && (key !== 'type' || item.kind === 'proto')) {
+  if ('type' in patch && typeof patch.type === 'string' && patch.type.trim().length > MAX_TYPE) {
+    throw new SidecarError(`A type can be at most ${MAX_TYPE} characters.`);
+  }
+  for (const key of ['title', 'project', 'author', 'notes', 'entry', 'version', 'group', 'latest', 'ungrouped', 'type']) {
+    if (key in patch) {
       const v = typeof patch[key] === 'string' ? patch[key].trim() : patch[key];
-      if (v === '' || v === null || v === false || (key === 'type' && v !== 'document' && v !== 'prototype')) delete next[key];
+      if (v === '' || v === null || v === false) delete next[key];
       else next[key] = v;
     }
   }
@@ -87,9 +93,9 @@ function membersOf(item) {
 // Merge prototypes into one version group (joining an existing group if one of
 // them is already in it). Returns the group id; the caller rescans the root.
 export function mergeItems(picked) {
-  if (picked.length < 2 || picked.some((i) => !i)) throw new SidecarError('Pick at least two items to merge.');
+  if (picked.length < 2 || picked.some((i) => !i)) throw new SidecarError('Pick at least two artifacts to merge.');
   if (picked.some((i) => !membersOf(i))) throw new SidecarError('Only prototypes can be merged.');
-  if (new Set(picked.map((i) => i.root)).size > 1) throw new SidecarError('Items must come from the same watched folder.');
+  if (new Set(picked.map((i) => i.root)).size > 1) throw new SidecarError('Artifacts must come from the same watched folder.');
   const members = picked.flatMap(membersOf);
   const group = picked.find((i) => i.group)?.group || crypto.randomBytes(5).toString('hex');
   const newest = members.reduce((a, b) => (b.mtime > a.mtime ? b : a));
@@ -107,21 +113,25 @@ export function mergeItems(picked) {
   }
   const tags = others.flatMap((m) => (Array.isArray(read(m).tags) ? read(m).tags : []));
   if (tags.length) keep.addTags = tags;
-  for (const mem of members) writeSidecar(mem, mem === newest ? { group, latest: true, ...keep } : { group, latest: false });
+  for (const mem of members) writeSidecar(mem, mem === newest ? { group, latest: true, ungrouped: false, ...keep } : { group, latest: false, ungrouped: false });
   return group;
 }
 
 // Change a merged item's versions: `unmerge` ungroups every member, `pin` makes
 // the version with the given tag the latest. The caller rescans the root.
 export function changeVersions(item, op, tag) {
-  if (!item.group) throw new SidecarError('This item isn’t a merged group.');
+  if (!item.group) throw new SidecarError('This artifact isn’t a merged group.');
   const members = membersOf(item);
   if (op === 'unmerge') {
-    for (const mem of members) writeSidecar(mem, { group: null, latest: false });
+    // `ungrouped` keeps files named like versions of one another (name.html,
+    // name-v2.html) from being grouped again on the next scan.
+    for (const mem of members) writeSidecar(mem, { group: null, latest: false, ungrouped: true });
   } else if (op === 'pin') {
     const pick = members.find((mem) => mem.tag === tag);
     if (!pick) throw new SidecarError('No such version.');
-    for (const mem of members) writeSidecar(mem, { latest: mem === pick });
+    // Writing the group id too turns a group found by file name into a saved
+    // one; its id (and star) are unchanged because the id comes from the group.
+    for (const mem of members) writeSidecar(mem, { group: item.group, latest: mem === pick });
   } else {
     throw new SidecarError('Unknown operation.');
   }

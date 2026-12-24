@@ -38,12 +38,12 @@ export default function FirstRun({ config, onAddFolder, refresh }) {
         </div>
 
         <div className="flex flex-col gap-3">
-          <div className="text-[12px] text-muted">What becomes an item</div>
+          <div className="text-[12px] text-muted">What becomes an artifact</div>
           <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
             <div className="p-4 border border-line rounded-lg bg-white flex flex-col gap-1.5">
-              <div className="font-medium">Prototype</div>
+              <div className="font-medium">HTML</div>
               <div className="text-ink-3 leading-[1.5]">
-                A folder with an <span className={`${mono} text-[12px]`}>index.html</span>, or a <span className={`${mono} text-[12px]`}>package.json</span> with a build script. Runs live in the viewer.
+                A loose .html file, a folder with an <span className={`${mono} text-[12px]`}>index.html</span>, or a <span className={`${mono} text-[12px]`}>package.json</span> with a build script. Runs live in the viewer.
               </div>
             </div>
             <div className="p-4 border border-line rounded-lg bg-white flex flex-col gap-1.5">
@@ -52,7 +52,7 @@ export default function FirstRun({ config, onAddFolder, refresh }) {
             </div>
             <div className="p-4 border border-line rounded-lg bg-white flex flex-col gap-1.5">
               <div className="font-medium">Video</div>
-              <div className="text-ink-3 leading-[1.5]">MP4, MOV or WebM. Each file is its own item.</div>
+              <div className="text-ink-3 leading-[1.5]">MP4, MOV or WebM. Each file is its own artifact.</div>
             </div>
           </div>
         </div>
@@ -61,7 +61,7 @@ export default function FirstRun({ config, onAddFolder, refresh }) {
           <div className="flex-[1_1_220px] flex flex-col gap-1.5">
             <div className="font-medium">Details travel with the work</div>
             <div className="text-ink-3 leading-[1.55] [text-wrap:pretty]">
-              Title, project, tags and notes live in a <span className={`${mono} text-[12px]`}>shelf.json</span> next to each item. It’s optional: without one, Shelf uses the folder name. Edit details in the app and the file is written for you, so a shared folder keeps them.
+              Title, project, tags and notes live in a <span className={`${mono} text-[12px]`}>shelf.json</span> next to each artifact. It’s optional: without one, Shelf uses the folder name. Edit details in the app and the file is written for you, so a shared folder keeps them.
             </div>
           </div>
           <pre className={`flex-[1_1_280px] m-0 px-4 py-3.5 rounded-lg bg-ground ${mono} text-[12px] leading-[1.6] text-ink-2 overflow-x-auto`}>{`{

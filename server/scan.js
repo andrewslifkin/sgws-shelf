@@ -136,6 +136,7 @@ export function scanRoot(root, cfg) {
       type: sc.type,
       group: sc.group,
       latest: sc.latest,
+      ungrouped: sc.ungrouped,
     };
   };
 
@@ -238,7 +239,57 @@ export function scanRoot(root, cfg) {
   };
 
   if (fs.existsSync(root)) walk(root);
-  return collapseGroups(items);
+  return collapseGroups(autoGroup(items, root));
+}
+
+// Versions of one file, found by name. In one folder, `name.html` and
+// `name-v2.html` / `name-2.html` are versions of the same work, and so are
+// `name-v1.html` and `name-v2.html` with no plain `name.html`. A bare number
+// (`name-2`) counts only when `name.html` exists too: `q3-2.html` alone is
+// just a file, and `report-2025.html` is a year, not a version. Only single
+// html files group, and a lone `name-v2.html` stays on its own.
+//
+// Each group gets the id `auto:<folder>/<name>` as its `group`, so the
+// existing collapse does the rest. A file that already has a `group` in its
+// sidecar is left alone (a pinned or merged group wins), unless that group is
+// this very id, in which case a new version joins it. `ungrouped: true` in a
+// sidecar opts that file out.
+const V_SUFFIX = /^(.+?)[-_ ]+v(\d{1,3})$/i;
+const N_SUFFIX = /^(.+?)[-_ ]+(\d{1,2})$/;
+
+function autoGroup(items, root) {
+  const folders = new Map();
+  for (const it of items) {
+    if (it.kind !== 'proto' || !it.single || it.ungrouped) continue;
+    const stem = path.basename(it.path).replace(/\.[^.]+$/, '');
+    const v = V_SUFFIX.exec(stem);
+    const n = v ? null : N_SUFFIX.exec(stem);
+    const dir = path.dirname(it.path);
+    const entry = v ? { base: v[1], n: Number(v[2]), kind: 'v' } : n ? { base: n[1], n: Number(n[2]), kind: 'n' } : { base: stem, n: 0, kind: 'plain' };
+    const key = `${dir}\0${entry.base.toLowerCase()}`;
+    if (!folders.has(key)) folders.set(key, { dir, base: entry.base, plain: null, v: [], n: [] });
+    const g = folders.get(key);
+    if (entry.kind === 'plain') g.plain = { it, n: 0 };
+    else g[entry.kind].push({ it, n: entry.n });
+  }
+  for (const g of folders.values()) {
+    const members = [...(g.plain ? [g.plain] : []), ...g.v, ...(g.plain ? g.n : [])];
+    if (members.length < 2) continue;
+    const group = `auto:${toPosix(path.relative(root, g.dir))}/${g.base.toLowerCase()}`;
+    const joined = members.filter((m) => !m.it.group || m.it.group === group);
+    if (joined.length < 2) continue;
+    for (const m of joined) m.it.group = group;
+    // The highest number is the latest, unless one was pinned in a sidecar.
+    if (!joined.some((m) => m.it.latest)) {
+      const top = joined.reduce((a, b) => (b.n > a.n || (b.n === a.n && b.it.mtime > a.it.mtime) ? b : a));
+      top.it.latest = true;
+    }
+    for (const m of joined) {
+      m.it.autoTitle = titleFrom(g.base);
+      m.it.autoN = m.n;
+    }
+  }
+  return items;
 }
 
 // Prototypes whose sidecars share a `group` id are revisions of one piece of
@@ -261,7 +312,8 @@ function collapseGroups(items) {
       out.push(...members);
       continue;
     }
-    members.sort((a, b) => b.mtime - a.mtime || a.path.localeCompare(b.path));
+    // Files grouped by name go by their version number; otherwise newest first.
+    members.sort((a, b) => (a.autoN !== undefined && b.autoN !== undefined ? b.autoN - a.autoN : 0) || b.mtime - a.mtime || a.path.localeCompare(b.path));
     const primary = members.find((m) => m.latest) || members[0];
     const ordered = [primary, ...members.filter((m) => m !== primary)];
     const tags = new Set();
@@ -283,6 +335,8 @@ function collapseGroups(items) {
     });
     out.push({
       ...primary,
+      // A group found by file name is titled by the name they share, unless you titled the latest.
+      ...(primary.autoTitle && !primary.titled ? { title: primary.autoTitle } : {}),
       id: groupIdFor(group),
       group,
       versions,
