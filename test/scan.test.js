@@ -26,7 +26,7 @@ function fixture() {
   };
   return { root, put };
 }
-const cfgWith = (over = {}) => ({ ignore: [], build: { outDirs: ['dist'] }, versions: { group: true }, ...over });
+const cfgWith = (over = {}) => ({ ignore: [], build: { outDirs: ['dist'] }, ...over });
 const scan = (root, over) => scanRoot(root, cfgWith(over));
 const rels = (items) => items.map((i) => i.rel).sort();
 const EPOCH = 1_700_000_000; // seconds; makes mtimes known
@@ -168,20 +168,7 @@ test('sig formats are pinned (a change re-captures every thumbnail)', () => {
   assert.equal(items.g.sig, `a.png|b.png:${ms}`);
 });
 
-test('sig formats: folder versions use the newest only, groups use every member', () => {
-  const { root, put } = fixture();
-  put('app/v1/index.html', 'one');
-  put('app/v2/index.html', 'two!');
-  stamp(path.join(root, 'app/v1/index.html'));
-  stamp(path.join(root, 'app/v2/index.html'));
-  const app = scan(root).find((i) => i.rel === 'app');
-  assert.equal(app.sig, `${app.versions[0].tag}:${app.mtime}:${app.files}:${app.size}:2`);
-  const before = app.sig;
-  // an older version changing does not change the sig (capture shows the latest)
-  fs.writeFileSync(path.join(root, 'app/v1/index.html'), 'changed a lot');
-  stamp(path.join(root, 'app/v1/index.html'));
-  assert.equal(scan(root).find((i) => i.rel === 'app').sig, before);
-
+test('sig formats: a group uses every member', () => {
   const g = fixture();
   g.put('a.html', '1');
   g.put('b.html', '2');
@@ -191,4 +178,14 @@ test('sig formats: folder versions use the newest only, groups use every member'
   assert.equal(merged.id, groupIdFor('grp'));
   assert.equal(merged.versions.length, 2);
   assert.match(merged.sig, /^group:[a-f0-9]{10}:[^|]+\|[a-f0-9]{10}:/);
+});
+
+test('sibling v1/v2 folders are separate artifacts, titled with their parent', () => {
+  const { root, put } = fixture();
+  put('app/v1/index.html', 'one');
+  put('app/v2/index.html', 'two');
+  const items = scan(root);
+  assert.deepEqual(rels(items), ['app/v1', 'app/v2']);
+  assert.ok(items.every((i) => i.versions.length === 0));
+  assert.deepEqual(items.map((i) => i.title).sort(), ['App v1', 'App v2']);
 });

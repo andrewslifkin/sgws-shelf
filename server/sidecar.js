@@ -77,11 +77,10 @@ export function writeSidecar(item, patch) {
 }
 
 // The files behind an item as version members: a plain prototype is one, a
-// merged item is each of its versions. Folder-style `v1`/`v2` items have none.
+// merged item is each of its versions.
 function membersOf(item) {
   if (item.kind !== 'proto') return null;
   if (item.group) return item.versions.map((v) => ({ kind: 'proto', path: v.path, single: v.single, mtime: v.mtime, tag: v.tag }));
-  if (item.versions && item.versions.length) return null;
   return [{ kind: 'proto', path: item.path, single: !!item.single, mtime: item.mtime }];
 }
 
@@ -89,7 +88,7 @@ function membersOf(item) {
 // them is already in it). Returns the group id; the caller rescans the root.
 export function mergeItems(picked) {
   if (picked.length < 2 || picked.some((i) => !i)) throw new SidecarError('Pick at least two items to merge.');
-  if (picked.some((i) => !membersOf(i))) throw new SidecarError('Only prototypes can be merged, and not ones already grouped by v1, v2 folders.');
+  if (picked.some((i) => !membersOf(i))) throw new SidecarError('Only prototypes can be merged.');
   if (new Set(picked.map((i) => i.root)).size > 1) throw new SidecarError('Items must come from the same watched folder.');
   const members = picked.flatMap(membersOf);
   const group = picked.find((i) => i.group)?.group || crypto.randomBytes(5).toString('hex');

@@ -56,7 +56,7 @@ test('scan: .docx is its own kind, and html is never classified by what it says'
   write('scan/Report.docx', 'x');
   write('scan/prose.html', '<h1>Notes</h1><p>' + 'Some written text. '.repeat(40) + '</p>');
   write('scan/app.html', '<h1>App</h1>' + '<button>a</button>'.repeat(6));
-  const items = scanRoot(root, { ignore: [], build: { outDirs: [] }, versions: { group: true } });
+  const items = scanRoot(root, { ignore: [], build: { outDirs: [] } });
   const byRel = (rel) => items.find((i) => i.rel === rel);
   assert.equal(byRel('Report.docx').kind, 'docx');
   for (const rel of ['prose.html', 'app.html']) {

@@ -68,7 +68,7 @@ export class LibraryError extends Error {
 }
 
 // The settings that change what a scan finds. Changing one rescans everything.
-const scanKey = (c) => JSON.stringify({ ignore: c.ignore, versions: c.versions, outDirs: c.build.outDirs });
+const scanKey = (c) => JSON.stringify({ ignore: c.ignore, outDirs: c.build.outDirs });
 
 // Save a settings change (all of it or none), and rescan and re-watch if it
 // changes what a scan would find.

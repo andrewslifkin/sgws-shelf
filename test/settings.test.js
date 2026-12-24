@@ -11,7 +11,6 @@ test('what the Settings screen sends is accepted', () => {
   ok({ capture: { quiet: 5 } });
   ok({ build: { enabled: false } });
   ok({ build: { command: 'npm run build', outDirs: ['dist', 'out'], timeout: 120 } });
-  ok({ versions: { group: false } });
   ok({ ignore: ['node_modules/', '*.psd'] });
   ok({ ignore: [] });
   ok({});
@@ -41,7 +40,7 @@ test('strings, lists and booleans keep their types', () => {
   bad({ build: { outDirs: 'dist' } }, 'build.outDirs must be a list of non-empty strings.');
   bad({ build: { outDirs: ['dist', ''] } }, 'build.outDirs must be a list of non-empty strings.');
   bad({ ignore: 'node_modules/' }, 'ignore must be a list of non-empty strings.');
-  bad({ versions: { group: 1 } }, 'versions.group must be true or false.');
+  bad({ versions: { group: true } }, 'Unknown setting “versions”.');
   bad({ chrome: { executablePath: 5 } }, 'chrome.executablePath must be text or null.');
 });
 

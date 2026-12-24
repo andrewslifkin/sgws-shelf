@@ -195,22 +195,6 @@ export default function Settings({ config, status, onAddFolder, refresh }) {
           )}
         </section>
 
-        <section aria-labelledby="s-versions" className="flex flex-col gap-1">
-          <h2 id="s-versions" className="m-0 mb-2 text-[14px] font-semibold">
-            Versions
-          </h2>
-          <Row
-            title="Group sibling folders as versions"
-            hint={
-              <>
-                Folders named <span className={mono}>v1</span>, <span className={mono}>v2</span>… under one parent become one item. A <span className={mono}>"version"</span> field in a version’s shelf.json wins over the folder name.
-              </>
-            }
-          >
-            <Switch label="Group versions" on={config.versions.group} onChange={(group) => save({ versions: { group } })} />
-          </Row>
-        </section>
-
         <section aria-labelledby="s-ignore" className="flex flex-col gap-2.5">
           <h2 id="s-ignore" className="m-0 text-[14px] font-semibold">
             Ignore

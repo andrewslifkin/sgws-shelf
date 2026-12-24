@@ -89,11 +89,10 @@ before(async () => {
   fs.writeFileSync(path.join(work, 'b.html.shelf.json'), JSON.stringify({ type: 'prototype' }));
   fs.writeFileSync(path.join(work, 'doc.html'), '<html><body>\n<p>Hello world</p>\n<p>Second para</p>\n</body></html>\n');
   fs.writeFileSync(path.join(work, 'doc.html.shelf.json'), JSON.stringify({ title: 'Doc', type: 'document' }));
-  fs.mkdirSync(path.join(work, 'memo', 'v1'), { recursive: true });
-  fs.mkdirSync(path.join(work, 'memo', 'v2'), { recursive: true });
-  fs.writeFileSync(path.join(work, 'memo', 'v1', 'index.html'), '<html><body>\n<p>Memo v1</p>\n</body></html>\n');
-  fs.writeFileSync(path.join(work, 'memo', 'v2', 'index.html'), '<html><body>\n<p>Memo v2</p>\n</body></html>\n');
-  fs.writeFileSync(path.join(work, 'memo', 'shelf.json'), JSON.stringify({ title: 'Memo', type: 'document' }));
+  fs.writeFileSync(path.join(work, 'memo-2.html'), '<html><body>\n<p>Memo v2</p>\n</body></html>\n');
+  fs.writeFileSync(path.join(work, 'memo-1.html'), '<html><body>\n<p>Memo v1</p>\n</body></html>\n');
+  fs.writeFileSync(path.join(work, 'memo-2.html.shelf.json'), JSON.stringify({ title: 'Memo', group: 'memo-group', latest: true }));
+  fs.writeFileSync(path.join(work, 'memo-1.html.shelf.json'), JSON.stringify({ group: 'memo-group' }));
   fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ folders: [work] }));
   child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(REPO, 'server', 'index.js')], {
     env: { ...process.env, SHELF_HOME: home, SHELF_PORT: String(port), SHELF_CHROME: '/nonexistent/chrome' },
@@ -152,8 +151,7 @@ test('merge, pin and unmerge version groups', async () => {
   assert.equal((await api('POST', 'items/merge', { ids: [a.id] })).status, 400);
   const merged = await api('POST', 'items/merge', { ids: [a.id, b.id] });
   assert.equal(merged.status, 200);
-  const group = await until(async () => (await items()).find((i) => i.group && i.versions.length === 2));
-  assert.equal(group.id, merged.json.id);
+  const group = await until(async () => (await items()).find((i) => i.id === merged.json.id && i.versions.length === 2));
   // The pinned (newest) file keeps what was set on either: details and combined tags.
   const sc = (f) => JSON.parse(fs.readFileSync(path.join(work, f), 'utf8'));
   const [aSc, bSc] = [sc('a.html.shelf.json'), sc('b.html.shelf.json')];
@@ -168,20 +166,20 @@ test('merge, pin and unmerge version groups', async () => {
   assert.equal((await api('POST', `items/${group.id}/versions`, { op: 'pin', tag: 'nope' })).status, 400);
   assert.equal((await api('POST', `items/${group.id}/versions`, { op: 'zzz' })).status, 400);
   assert.equal((await api('POST', `items/${group.id}/versions`, { op: 'pin', tag: other.tag })).status, 200);
-  await until(async () => (await items()).find((i) => i.group && i.versions[0].tag === other.tag));
+  await until(async () => (await items()).find((i) => i.id === group.id && i.versions[0].tag === other.tag));
   assert.equal((await api('POST', `items/${group.id}/versions`, { op: 'unmerge' })).status, 200);
-  await until(async () => (await items()).every((i) => !i.group));
+  await until(async () => !(await items()).some((i) => i.id === group.id));
   assert.equal(sc('a.html.shelf.json').group, undefined);
   assert.equal(sc('b.html.shelf.json').latest, undefined);
 });
 
 test('each version is served at its own host, and an unknown version is a 404', async () => {
   const memo = await byTitle('Memo');
-  assert.deepEqual(memo.versions.map((v) => v.tag), ['v2', 'v1']);
+  assert.deepEqual(memo.versions.map((v) => v.tag), ['memo-2', 'memo-1']);
   const get = (host) => call('GET', `http://${host}:${port}/`);
   assert.match((await get(`${memo.id}.localhost`)).text, /Memo v2/);
-  assert.match((await get(`${memo.id}--v1.localhost`)).text, /Memo v1/);
-  assert.equal((await get(`${memo.id}--v9.localhost`)).status, 404);
+  assert.match((await get(`${memo.id}--memo-1.localhost`)).text, /Memo v1/);
+  assert.equal((await get(`${memo.id}--memo-9.localhost`)).status, 404);
 });
 
 test('artifacts are served as they are: no injected scripts, and no edit or highlight endpoints', async () => {

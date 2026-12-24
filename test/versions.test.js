@@ -15,7 +15,7 @@ const write = (rel, text) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
 };
-const cfg = { ignore: [], build: { outDirs: ['dist'] }, versions: { group: true } };
+const cfg = { ignore: [], build: { outDirs: ['dist'] } };
 
 test('safeTag is the host form of a tag, never empty', () => {
   assert.equal(safeTag('V1.0 Final'), 'v1-0-final');
@@ -46,27 +46,34 @@ test('versionByHost matches the safe form and returns null when nothing does', (
   assert.equal(versionByHost(item, 'v3'), null);
 });
 
-test('folder versions: latest by default, a tag picks that folder, colliding tags are made unique', () => {
-  write('app/v1/index.html', '<p>one</p>');
-  write('app/v1/shelf.json', JSON.stringify({ version: '1.0' }));
-  write('app/v2/index.html', '<p>two</p>');
-  write('app/v2/shelf.json', JSON.stringify({ version: '1-0' }));
-  // Both tags read as version 1, so the newer folder is the latest: say which.
-  fs.utimesSync(path.join(tmp, 'app/v1/index.html'), 1_700_000_000, 1_700_000_000);
-  fs.utimesSync(path.join(tmp, 'app/v2/index.html'), 1_700_000_100, 1_700_000_100);
-  const item = scanRoot(tmp, cfg).find((i) => i.rel === 'app');
+// Two files made into one group by their sidecars; `latest` marks the pinned one.
+const group = (dir, files) => {
+  files.forEach(([name, text], n) => {
+    write(`${dir}/${name}`, text);
+    write(`${dir}/${name}.shelf.json`, JSON.stringify({ group: dir, ...(n === 0 ? { latest: true } : {}) }));
+  });
+};
+
+test('merged versions: latest by default, a tag picks that file, colliding tags are made unique', () => {
+  group('app', [
+    ['one.html', '<p>one</p>'],
+    ['two.html', '<p>two</p>'],
+  ]);
+  const item = scanRoot(path.join(tmp, 'app'), cfg).find((i) => i.group === 'app');
   assert.equal(item.versions.length, 2);
-  assert.deepEqual(new Set(item.versions.map((v) => safeTag(v.tag))).size, 2, 'tags are unique in host form');
-  assert.equal(servedDir(item, cfg).dir, path.join(tmp, 'app', 'v2'));
+  assert.equal(new Set(item.versions.map((v) => safeTag(v.tag))).size, 2, 'tags are unique in host form');
+  assert.equal(servedDir(item, cfg).entry, 'one.html');
   const older = item.versions[1];
-  assert.equal(servedDir(item, cfg, older.tag).dir, path.join(tmp, 'app', 'v1'));
+  assert.equal(servedDir(item, cfg, older.tag).entry, 'two.html');
   assert.throws(() => servedDir(item, cfg, 'nope'), VersionError);
 });
 
 test('a built version is served from its output folder, or reports none yet', () => {
   write('built/v1/package.json', JSON.stringify({ scripts: { build: 'x' } }));
-  write('built/v2/index.html', '<p>plain</p>');
-  const item = scanRoot(tmp, cfg).find((i) => i.rel === 'built');
+  write('built/v1/shelf.json', JSON.stringify({ group: 'built', latest: true }));
+  write('built/plain.html', '<p>plain</p>');
+  write('built/plain.html.shelf.json', JSON.stringify({ group: 'built' }));
+  const item = scanRoot(path.join(tmp, 'built'), cfg).find((i) => i.group === 'built');
   const v1 = item.versions.find((v) => v.build);
   assert.equal(servedDir(item, cfg, v1.tag).dir, null, 'no dist yet');
   write('built/v1/dist/index.html', '<p>built</p>');

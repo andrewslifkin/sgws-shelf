@@ -15,7 +15,6 @@ const list = { expect: 'a list of non-empty strings', ok: (v) => Array.isArray(v
 const SCHEMA = {
   capture: { width: positive, height: positive, scale: positive, settle: nonNegative, quiet: atLeastOne, timeout: positive },
   build: { enabled: bool, command: text, outDirs: list, timeout: positive },
-  versions: { group: bool },
   chrome: { channel: text, executablePath: textOrNull },
   ignore: list,
   shareBase: textOrNull,

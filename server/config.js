@@ -19,7 +19,6 @@ export const DEFAULTS = {
     outDirs: ['dist', 'build', 'out'],
     timeout: 120,
   },
-  versions: { group: true },
   ignore: ['node_modules/', '.git/', '**/_archive/', '*.psd', '*.fig', '*.sketch'],
   // Shelf drives the Chrome you already have installed. Set executablePath to
   // use a different Chromium build instead.

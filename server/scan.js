@@ -139,19 +139,6 @@ export function scanRoot(root, cfg) {
     };
   };
 
-  const protoVersion = (dir, name, found) => {
-    const fp = fingerprint(dir, found.build ? outDirs : new Set(), ignored, root);
-    const sc = readSidecar(path.join(dir, 'shelf.json'));
-    return {
-      tag: String(sc.version || name),
-      dir,
-      entry: found.entry,
-      build: found.build,
-      note: typeof sc.notes === 'string' ? sc.notes : '',
-      ...fp,
-    };
-  };
-
   const walk = (dir) => {
     const rel = path.relative(root, dir);
     if (rel && ignored(rel, true)) return;
@@ -161,7 +148,7 @@ export function scanRoot(root, cfg) {
 
     const found = protoAt(dir, names);
     if (found) {
-      const v = protoVersion(dir, name, found);
+      const v = { entry: found.entry, build: found.build, ...fingerprint(dir, found.build ? outDirs : new Set(), ignored, root) };
       const title = VERSION_DIR.test(name) ? `${pretty(path.basename(path.dirname(dir)))} ${name}` : name;
       const item0 = base('proto', dir, title);
       items.push({
@@ -178,37 +165,6 @@ export function scanRoot(root, cfg) {
     }
 
     const subdirs = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.') && !ALWAYS_SKIP.has(e.name));
-    const versionDirs = [];
-    if (cfg.versions.group) {
-      for (const d of subdirs) {
-        if (!VERSION_DIR.test(d.name)) continue;
-        const abs = path.join(dir, d.name);
-        if (ignored(path.relative(root, abs), true)) continue;
-        const f = protoAt(abs, new Set(readDir(abs).map((e) => e.name)));
-        if (f) versionDirs.push(protoVersion(abs, d.name, f));
-      }
-    }
-    if (versionDirs.length) {
-      const num = (v) => Number((v.tag.match(/\d+/) || [0])[0]);
-      versionDirs.sort((a, b) => num(b) - num(a) || b.mtime - a.mtime);
-      const taken = new Set();
-      for (const v of versionDirs) v.tag = claimTag(v.tag, taken);
-      const cur = versionDirs[0];
-      const parent = base('proto', dir, name);
-      items.push({
-        ...parent,
-        entry: cur.entry,
-        build: cur.build,
-        versions: versionDirs.map(({ tag, dir: d, entry, note, mtime, build }) => ({ tag, dir: d, entry, note, mtime, build })),
-        mtime: cur.mtime,
-        size: cur.size,
-        files: cur.files,
-        // Newest version only, on purpose: capture renders the bare host, which is
-        // the latest, so an older version changing needs no new thumbnail. (The
-        // item's data is refreshed on every scan either way.)
-        sig: `${cur.tag}:${cur.mtime}:${cur.files}:${cur.size}:${versionDirs.length}`,
-      });
-    }
 
     const files = entries.filter((e) => e.isFile() && !ignored(path.join(rel, e.name), false));
     const images = files.filter((e) => IMAGE_EXT.has(path.extname(e.name).toLowerCase())).map((e) => e.name).sort();
@@ -278,8 +234,7 @@ export function scanRoot(root, cfg) {
       });
     }
 
-    const consumed = new Set(versionDirs.map((v) => path.basename(v.dir)));
-    for (const d of subdirs) if (!consumed.has(d.name)) walk(path.join(dir, d.name));
+    for (const d of subdirs) walk(path.join(dir, d.name));
   };
 
   if (fs.existsSync(root)) walk(root);
