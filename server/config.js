@@ -14,7 +14,8 @@ export const DEFAULTS = {
     timeout: 15000, // ms to wait for a page to load
   },
   build: {
-    enabled: true,
+    // Off: building runs code from watched folders. Turn it on in Settings.
+    enabled: false,
     command: 'npm run build',
     outDirs: ['dist', 'build', 'out'],
     timeout: 120,
