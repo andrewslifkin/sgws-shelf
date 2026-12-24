@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, PanelRight, External, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
-import { api, go, usePref, stamp, clock, initials, copyText, copyImageOf, useToast, isTyping, versionFor } from './lib.js';
+import { ChevronLeft, ChevronRight, PanelRight, External, Folder, Reload, Star, Play, Pause, Loop, X, Alert, Spinner } from './icons.jsx';
+import { api, go, usePref, stamp, clock, initials, copyImageOf, useToast, isTyping, versionFor } from './lib.js';
 
 const SEG_ON = 'bg-white text-ink shadow-[0_1px_2px_rgba(23,23,26,0.12)]';
 const SEG_OFF = 'bg-transparent text-ink-3 hover:text-ink';
@@ -308,7 +308,7 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
   // The link follows the version on screen, falling back to the item itself.
   const shareUrl = versionFor(item, version)?.shareUrl || item.shareUrl;
   return (
-    <aside className="flex-[1_1_320px] max-w-full lg:max-w-[360px] box-border p-5 border-l border-line bg-white flex flex-col gap-6">
+    <aside className="flex-[1_1_360px] max-w-full lg:max-w-[420px] box-border p-5 border-l border-line bg-white flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <div className="flex items-start gap-2">
           <Field label="Title" value={item.title} onSave={(title) => save({ title })} className="text-[17px] font-semibold tracking-[-0.01em] h-8" />
@@ -330,21 +330,22 @@ function Panel({ item, version, onVersion, onPrimary, primaryLabel, toast }) {
           {item.kind === 'proto' && <External size={13} />}
         </button>
         <div className="flex gap-2">
-          <button onClick={() => api.reveal(item.id)} className={secondaryBtn}>
-            Reveal
+          <button onClick={() => api.reveal(item.id)} title="Show this file in Finder" className={`${secondaryBtn} flex items-center justify-center gap-1.5`}>
+            <Folder size={14} />
+            Show in Finder
           </button>
           {shareUrl && (
-            <button
-              onClick={() => copyText(shareUrl).then((ok) => toast(ok ? 'Link copied' : 'Couldn’t copy'))}
-              title="Copy the SharePoint link to this file"
-              className={secondaryBtn}
+            <a
+              href={shareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open this file’s folder in SharePoint (needs access to your OneDrive)"
+              className={`${secondaryBtn} flex items-center justify-center gap-1.5 no-underline text-ink`}
             >
-              Copy link
-            </button>
+              <External size={13} />
+              Open in SharePoint
+            </a>
           )}
-          <button onClick={() => copyText(item.path).then((ok) => toast(ok ? 'Path copied' : 'Couldn’t copy'))} className={secondaryBtn}>
-            Copy path
-          </button>
         </div>
       </div>
 

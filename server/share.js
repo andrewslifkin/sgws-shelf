@@ -36,5 +36,16 @@ export function shareUrl(abs, override) {
   if (!mount || !mount.startsWith('OneDrive-') || mount === 'OneDrive-Personal' || !rest.length) return null;
   const base = (override && String(override).replace(/\/$/, '')) || oneDriveBase();
   if (!base) return null;
-  return `${base}/Documents/${rest.map(encodeURIComponent).join('/')}`;
+  // A direct file URL makes SharePoint download html (and other files it won't
+  // render). The onedrive.aspx view opens the file's folder in the browser,
+  // with the file previewed where SharePoint can.
+  let site;
+  try {
+    site = new URL(base);
+  } catch {
+    return null;
+  }
+  const file = `${site.pathname.replace(/\/$/, '')}/Documents/${rest.join('/')}`;
+  const parent = file.slice(0, file.lastIndexOf('/'));
+  return `${site.origin}${site.pathname.replace(/\/$/, '')}/_layouts/15/onedrive.aspx?id=${encodeURIComponent(file)}&parent=${encodeURIComponent(parent)}`;
 }

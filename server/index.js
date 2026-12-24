@@ -255,7 +255,11 @@ async function api(req, res, url) {
       const body = await readBody(req);
       if (item.kind === 'proto') {
         const v = versionOf(item, body.version);
-        openThing([v && v !== latestOf(item) ? itemUrl(id, v.tag) : itemUrl(id)]);
+        // A single html file opens as the file itself; a folder prototype needs
+        // its own origin for root-relative assets to resolve.
+        const single = v?.single ?? item.single;
+        if (single) openThing([v?.path || item.path]);
+        else openThing([v && v !== latestOf(item) ? itemUrl(id, v.tag) : itemUrl(id)]);
       } else if (item.kind === 'images') {
         const i = Math.max(0, Math.min(item.images.length - 1, Number(body.index) || 0));
         openThing([path.join(item.path, item.images[i])]);
