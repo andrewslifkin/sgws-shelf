@@ -73,6 +73,7 @@ Each teammate runs their own Shelf against the same synced folder. `shelf.json` 
 | A folder with `index.html` | HTML artifact, served live in the viewer |
 | A folder with `package.json` and a `build` script | HTML artifact, built before capture if you turn building on (see below) |
 | An `.html` file in a folder that has no `index.html` | One HTML artifact per file, served from its folder so relative assets load |
+| Files named `name.html`, `name-v2.html`, `name-2.html` (or `name-v1.html` with `name-v2.html`) in one folder | One artifact with versions, newest number first (see Versions) |
 | Images (png, jpg, webp, gif, avif) in one folder | One image set |
 | A video (mp4, mov, webm, m4v) | One artifact per file |
 | A Word file (`.docx`) | One Word artifact. There's no preview; open it or copy its link |
@@ -89,6 +90,7 @@ Optional. Without one, Shelf uses the folder name as the title and the first fol
 {
   "title": "Checkout v3",
   "project": "Storefront",
+  "type": "prototype",
   "author": "Sam",
   "tags": ["cart", "mvp"],
   "notes": "New quantity stepper",
@@ -99,14 +101,17 @@ Optional. Without one, Shelf uses the folder name as the title and the first fol
 
 - Folders: `shelf.json` inside the folder.
 - Videos and single html files: `<file>.shelf.json` next to the file, e.g. `walkthrough.mp4.shelf.json`.
+- `type` is what the artifact is: prototype, dashboard, report, deck, or any word you like.
 - `entry` points at an html file other than `index.html`.
 - `capture` overrides thumbnail settings for that item.
 
 ## Organizing
 
-- **One artifact:** open it and edit Project or Tags in the side panel. Both suggest values already in use.
-- **Many artifacts:** tick the checkbox on a card (or row in list view). Shift-click extends from the last one you ticked. A bar appears to set a project, reset it to the folder name, or add or remove a tag on all of them. Esc clears the selection.
+- **One artifact:** open it and edit Type, Project or Tags in the side panel. Each suggests values already in use.
+- **Many artifacts:** tick the checkbox on a card (or row in list view). Shift-click extends from the last one you ticked. A bar appears to set a type or a project, reset a project to the folder name, or add or remove a tag on all of them. Esc clears the selection.
+- **Filter by type:** the chips above the grid list the types in use, with counts. An HTML artifact with no type shows as "Artifact", and image sets, videos and Word files show as their format until you give them a type.
 - **Filter by tag:** click a tag in the sidebar.
+- **Rename a project:** hover it in the sidebar and click the pencil. The new name is written into `shelf.json` for every artifact in the project, so it changes for everyone on the shared folder, and a `shelf.json` is created where there wasn't one. Renaming to a name that already exists offers to merge.
 - **Browse by folder:** the sidebar's Locations list shows the real folders your artifacts sit in, with counts. Click one, or click an artifact's Location in list view. It isn't affected by projects or tags. The full path is the tooltip.
 
 A project you set overrides the one Shelf derives from the folder name, so you can regroup artifacts without moving files. To change a project for everyone, tick its artifacts and set a new project. Everything saves to `shelf.json`, so teammates see it too.
@@ -114,6 +119,8 @@ A project you set overrides the one Shelf derives from the folder name, so you c
 ## Versions of the same work
 
 Tick two or more HTML artifacts and use **Merge as versions** to fold them into one. The newest becomes the latest. Open the artifact to switch between versions, **Pin as latest** on another, or **Unmerge**. Details you'd set on any of the files are kept, and tags are combined. Merging writes a `group` id into each file's `shelf.json`, so teammates see the same grouping. Files must be in the same watched folder.
+
+Files named like versions of each other group on their own: `deck.html` with `deck-2.html` and `deck-v3.html`, or `plan-v1.html` with `plan-v2.html`. The highest number is the latest, and the group is titled by the shared name. A bare number (`q3-2.html`) groups only when `q3.html` exists, and a lone `name-v2.html` stays on its own. **Unmerge** keeps the files apart afterwards by writing `"ungrouped": true` into their `shelf.json`; merging them again clears it.
 
 ## Build before capture
 
